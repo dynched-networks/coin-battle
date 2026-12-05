@@ -40,8 +40,10 @@ any live rooms.
 ## Play with a friend
 
 1. One player enters a name and clicks **Host a battle**.
-2. Send the room code or the **Copy invite link** link to the other player.
-3. They open the link (or enter the code under **Join**), type a name, and join.
+2. The VS lobby shows both player slots and a copyable invite link. Copy it (or
+   use **Share** where the browser supports it) and send it to the other player.
+3. They open the link; the room code is filled in and a banner confirms the
+   invitation. They add a name and click **Join battle**.
 4. Both players click **I'm ready**; the host clicks **Start battle**.
 5. Most coins when the clock hits zero wins. Ready up again for a rematch.
 

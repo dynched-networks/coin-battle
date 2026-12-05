@@ -28,6 +28,10 @@ const elements = {
 
   roomCode: $('room-code'),
   copy: $('btn-copy'),
+  share: $('btn-share'),
+  inviteLink: $('invite-link'),
+  inviteNote: $('invite-note'),
+  inviteCode: $('invite-code'),
   leave: $('btn-leave'),
   leaveMatch: $('btn-leave-match'),
   slots: $('lobby-slots'),
@@ -93,6 +97,7 @@ const hudCache = {
 
 let toastTimer = 0;
 let closeTimer = 0;
+let copyResetTimer = 0;
 
 // ---------------------------------------------------------------------------
 // Screens
@@ -136,6 +141,9 @@ function openRoom() {
   elements.viewHome.classList.add('hidden');
   elements.viewRoom.classList.remove('hidden');
   elements.roomCode.textContent = state.code || '----';
+  elements.inviteLink.value = state.code ? inviteUrl() : '';
+  elements.share.classList.toggle('hidden', typeof navigator.share !== 'function');
+  elements.inviteNote.classList.add('hidden');
   showLobby();
   if (state.game) {
     state.game.setAwake(true);
@@ -182,6 +190,10 @@ function goHome() {
   setBusy(false);
   elements.roomCode.textContent = '----';
   elements.slots.innerHTML = '';
+  elements.inviteLink.value = '';
+  elements.inviteNote.classList.add('hidden');
+  clearTimeout(copyResetTimer);
+  elements.copy.textContent = 'Copy link';
   try {
     history.replaceState({}, '', location.pathname);
   } catch {
@@ -356,6 +368,10 @@ const handlers = {
 function makeSlot(player, index) {
   const slot = document.createElement('div');
   slot.className = player ? 'slot' : 'slot empty';
+  if (player) {
+    slot.classList.toggle('is-me', player.id === state.youId);
+    slot.classList.toggle('is-ready', player.ready);
+  }
 
   const avatar = document.createElement('span');
   avatar.className = 'slot-avatar';
@@ -406,7 +422,7 @@ function makeSlot(player, index) {
   if (player) {
     sub.textContent = player.ready ? 'Ready to scramble' : 'Not ready yet';
   } else {
-    sub.textContent = index === 0 ? 'Open slot' : 'Share the code to fill it';
+    sub.textContent = index === 0 ? 'Open slot' : 'Send the invite link to fill it';
   }
 
   body.append(name, sub);
@@ -414,9 +430,21 @@ function makeSlot(player, index) {
   return slot;
 }
 
+function makeVsMark() {
+  const mark = document.createElement('span');
+  mark.className = 'vs-mark';
+  mark.textContent = 'VS';
+  mark.setAttribute('aria-hidden', 'true');
+  return mark;
+}
+
 function renderLobby() {
   const players = [...state.players].sort((a, b) => a.slot - b.slot);
-  elements.slots.replaceChildren(makeSlot(players[0], 0), makeSlot(players[1], 1));
+  elements.slots.replaceChildren(
+    makeSlot(players[0], 0),
+    makeVsMark(),
+    makeSlot(players[1], 1)
+  );
 
   const me = players.find((player) => player.id === state.youId);
   elements.ready.disabled = !me || state.phase !== 'lobby';
@@ -435,7 +463,7 @@ function renderLobby() {
   }
   if (players.length < 2) {
     elements.lobbyHint.textContent =
-      'Waiting for a rival. Share the code above, or copy the invite link straight to them.';
+      'Waiting for a rival. Copy the invite link above and send it to them.';
   } else if (!allReady) {
     elements.lobbyHint.textContent = me?.ready
       ? 'Waiting for your rival to ready up.'
@@ -666,15 +694,66 @@ function toast(message) {
 // Actions
 // ---------------------------------------------------------------------------
 
+function inviteUrl() {
+  return `${location.origin}/?room=${state.code}`;
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // The clipboard API can be unavailable on insecure origins; try the old way.
+  }
+  let field;
+  try {
+    field = document.createElement('textarea');
+    field.value = text;
+    field.setAttribute('readonly', '');
+    field.style.position = 'fixed';
+    field.style.opacity = '0';
+    document.body.append(field);
+    field.select();
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    field?.remove();
+  }
+}
+
 async function copyInvite() {
   if (!state.code) return;
-  const link = `${location.origin}/?room=${state.code}`;
-  try {
-    await navigator.clipboard.writeText(link);
-    toast('Invite link copied — send it to your rival.');
-  } catch {
-    toast(`Share this room code: ${state.code}`);
+  const copied = await copyText(inviteUrl());
+  if (!copied) {
+    elements.inviteLink.focus();
+    elements.inviteLink.select();
+    toast('Press Ctrl/Cmd+C to copy the invite link.');
+    return;
   }
+  elements.copy.textContent = 'Copied!';
+  clearTimeout(copyResetTimer);
+  copyResetTimer = setTimeout(() => {
+    elements.copy.textContent = 'Copy link';
+  }, 1600);
+  toast('Invite link copied — send it to your rival.');
+}
+
+async function shareInvite() {
+  if (!state.code) return;
+  if (typeof navigator.share === 'function') {
+    try {
+      await navigator.share({
+        title: 'Coin Clash',
+        text: `Join my Coin Clash room ${state.code}`,
+        url: inviteUrl(),
+      });
+      return;
+    } catch (error) {
+      if (error?.name === 'AbortError') return;
+    }
+  }
+  copyInvite();
 }
 
 function toggleReady() {
@@ -716,6 +795,7 @@ elements.name.addEventListener('keydown', (event) => {
 });
 elements.code.addEventListener('input', () => {
   elements.code.value = elements.code.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+  elements.inviteNote.classList.add('hidden');
   showHomeError('');
 });
 elements.code.addEventListener('keydown', (event) => {
@@ -726,6 +806,8 @@ elements.code.addEventListener('keydown', (event) => {
 });
 
 elements.copy.addEventListener('click', copyInvite);
+elements.share.addEventListener('click', shareInvite);
+elements.inviteLink.addEventListener('focus', () => elements.inviteLink.select());
 elements.ready.addEventListener('click', toggleReady);
 elements.start.addEventListener('click', startBattle);
 elements.leave.addEventListener('click', goHome);
@@ -763,7 +845,10 @@ if (invite) {
   setTab('join');
   elements.code.value = invite;
   elements.roomCode.textContent = invite;
+  elements.inviteCode.textContent = invite;
+  elements.inviteNote.classList.remove('hidden');
   if (!elements.name.value) elements.name.focus();
+  else elements.join.focus();
 }
 
 showHome();

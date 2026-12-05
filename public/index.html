@@ -53,6 +53,11 @@
             </div>
 
             <div class="play-card card">
+              <div class="invite-note hidden" id="invite-note" role="status">
+                <span class="invite-note-dot" aria-hidden="true"></span>
+                <p>You're invited to room <strong id="invite-code">----</strong>. Enter a name and join the battle.</p>
+              </div>
+
               <div class="tabs" role="tablist" aria-label="Play options">
                 <button class="tab active" id="tab-host" type="button" role="tab" aria-selected="true" aria-controls="panel-host">Host</button>
                 <button class="tab" id="tab-join" type="button" role="tab" aria-selected="false" aria-controls="panel-join">Join</button>
@@ -124,13 +129,23 @@
           <div class="room-panel card" id="lobby-panel">
             <div class="room-head">
               <div>
-                <p class="eyebrow">Room code</p>
+                <p class="eyebrow"><span class="spark"></span> Battle lobby</p>
                 <div class="code-row">
                   <strong id="room-code">----</strong>
-                  <button class="btn tiny" id="btn-copy" type="button">Copy invite link</button>
                 </div>
               </div>
               <button class="link-btn subtle" id="btn-leave" type="button">Leave room</button>
+            </div>
+
+            <div class="invite-row">
+              <label class="invite-field">
+                <span>Invite link</span>
+                <input id="invite-link" type="text" readonly spellcheck="false" aria-label="Invite link" />
+              </label>
+              <div class="invite-actions">
+                <button class="btn tiny primary" id="btn-copy" type="button">Copy link</button>
+                <button class="btn tiny ghost hidden" id="btn-share" type="button">Share…</button>
+              </div>
             </div>
 
             <div class="slots" id="lobby-slots"></div>
@@ -139,7 +154,7 @@
               <button class="btn primary" id="btn-ready" type="button">I'm ready</button>
               <button class="btn secondary hidden" id="btn-start" type="button" disabled>Start battle</button>
             </div>
-            <p class="hint" id="lobby-hint">Share the code with a friend. When both of you are ready, the host starts the round.</p>
+            <p class="hint" id="lobby-hint">Send the invite link to a friend. When both of you are ready, the host starts the round.</p>
           </div>
 
           <div class="match-bar hidden" id="match-bar">
