@@ -40,11 +40,11 @@ function approach(value, target, delta) {
 }
 
 export class Game {
-  constructor(canvas, level, callbacks = {}) {
+  constructor(canvas, level, callbacks = {}, input = null) {
     this.level = level;
     this.callbacks = callbacks;
     this.renderer = new Renderer(canvas, level);
-    this.input = new Input();
+    this.input = input || new Input();
     this.input.enabled = false;
 
     this.players = new Map();

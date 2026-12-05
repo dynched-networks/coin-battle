@@ -5,6 +5,7 @@
 import { MATCH_SECONDS, buildLevel } from '../shared/level.js';
 import { APP_VERSION } from '../shared/version.js';
 import { Game } from './game.js';
+import { Input } from './input.js';
 import { Net } from './net.js';
 
 const $ = (id) => document.getElementById(id);
@@ -25,6 +26,8 @@ const elements = {
   tabJoin: $('tab-join'),
   panelHost: $('panel-host'),
   panelJoin: $('panel-join'),
+  padStatus: $('pad-status'),
+  padStatusText: $('pad-status-text'),
 
   roomCode: $('room-code'),
   copy: $('btn-copy'),
@@ -67,6 +70,8 @@ const elements = {
   help: $('btn-help'),
   helpDialog: $('help-dialog'),
 };
+
+const input = new Input({ onGamepadChange: updatePadStatus });
 
 const state = {
   net: null,
@@ -123,6 +128,20 @@ function setBusy(busy) {
   for (const button of [elements.create, elements.join, elements.solo]) {
     button.disabled = busy;
   }
+}
+
+function updatePadStatus(pad) {
+  if (!pad) {
+    elements.padStatus.classList.add('hidden');
+    elements.padStatus.removeAttribute('title');
+    elements.padStatus.removeAttribute('aria-label');
+    return;
+  }
+  const label = pad.nintendo ? 'Switch controller connected' : 'Controller connected';
+  elements.padStatusText.textContent = label;
+  elements.padStatus.title = pad.id || label;
+  elements.padStatus.setAttribute('aria-label', label);
+  elements.padStatus.classList.remove('hidden');
 }
 
 function showHome() {
@@ -242,11 +261,16 @@ async function enterRoom(mode, { solo = false } = {}) {
 
     if (!state.game) {
       const level = buildLevel();
-      state.game = new Game(elements.canvas, level, {
-        onPick: (kind, id) => state.net?.send({ t: 'pick', kind, id }),
-        onState: (position) => state.net?.send({ t: 'pos', ...position }),
-        onHud: renderHud,
-      });
+      state.game = new Game(
+        elements.canvas,
+        level,
+        {
+          onPick: (kind, id) => state.net?.send({ t: 'pick', kind, id }),
+          onState: (position) => state.net?.send({ t: 'pos', ...position }),
+          onHud: renderHud,
+        },
+        input
+      );
     }
 
     state.game.setPlayers(joined.players, joined.youId);

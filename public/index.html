@@ -22,6 +22,15 @@
           <span class="brand-version" data-app-version></span>
         </a>
         <div class="top-actions">
+          <span class="pill-pad hidden" id="pad-status" role="status" aria-live="polite">
+            <svg viewBox="0 0 24 16" aria-hidden="true" focusable="false">
+              <path d="M7 3h10a4 4 0 0 1 4 4.4l-.4 3.8A2.8 2.8 0 0 1 17.8 14c-.8 0-1.5-.4-2-1l-1.2-1.5H9.4L8.2 13c-.5.6-1.2 1-2 1a2.8 2.8 0 0 1-2.8-2.8L3 7.4A4 4 0 0 1 7 3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+              <path d="M7 6.5v3M5.5 8h3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+              <circle cx="16.5" cy="7" r="1" fill="currentColor"/>
+              <circle cx="15" cy="9.5" r="1" fill="currentColor"/>
+            </svg>
+            <span id="pad-status-text">Controller connected</span>
+          </span>
           <span class="pill-live"><i></i> Online rooms</span>
           <button class="link-btn" id="btn-help" type="button">How to play</button>
         </div>
@@ -202,8 +211,10 @@
             <ul class="key-list">
               <li><span><span class="key">A</span><span class="key">D</span> or <span class="key">←</span><span class="key">→</span></span><span>Move</span></li>
               <li><span><span class="key wide">space</span> or <span class="key">W</span></span><span>Jump (hold for height)</span></li>
+              <li><span>Gamepad</span><span>Left stick or D-pad to move; either primary face button to jump</span></li>
             </ul>
-            <p class="micro">Desktop keyboard for now. Two players, two machines, one room code.</p>
+            <p class="micro">Keyboard or a USB/Bluetooth controller. Two players, two machines, one room code.</p>
+            <p class="micro">For a controller, press a button after the page loads so the browser detects it.</p>
           </section>
           <section>
             <h3>Arena notes</h3>

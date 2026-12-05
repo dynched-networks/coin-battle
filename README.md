@@ -25,12 +25,23 @@ listens on `0.0.0.0` and respects `PORT`, so `PORT=8080 npm start` works too.
 ## Put it online
 
 Any host that runs a Node process and keeps WebSocket connections open works
-(Render, Fly.io, Railway, a small VPS). The included container recipe is the
+(Render, Fly.io, Railway, a small VPS). The included Compose setup is the
 shortest path:
 
 ```bash
+docker compose up -d --build
+```
+
+Open <http://localhost:4567>. The app keeps listening on port 3000 inside the
+container; `compose.yaml` publishes it as `4567:3000`, so only the host side is
+4567. Change the left-hand number to publish a different host port.
+
+`docker compose logs -f` follows the logs and `docker compose down` stops the
+stack. To use plain Docker instead:
+
+```bash
 docker build -t coin-clash .
-docker run --rm -p 3000:3000 coin-clash
+docker run --rm -p 4567:3000 coin-clash
 ```
 
 Put it behind HTTPS and the client automatically switches to `wss://`. Health
@@ -56,8 +67,20 @@ the controls and seeing the level.
 | --- | --- |
 | Move | `A` / `D` or `←` / `→` |
 | Jump | `Space`, `W`, or `↑` (hold for a higher jump) |
+| Gamepad | Left stick or D-pad to move; either primary face button to jump |
 
-Desktop keyboard for now; a phone or tablet can join but cannot play yet.
+Keyboard and a USB/Bluetooth gamepad both work at the same time. A phone or
+tablet can join a room but cannot play yet.
+
+### Gamepads
+
+Connect a controller, then press a button or move a stick so the browser
+exposes it. The top bar shows a controller pill when a pad is detected. The game
+uses the standard mapping: left stick or D-pad to move, and either primary face
+button to jump. Switch Pro Controllers put B on the bottom and A on the right
+(the reverse of Xbox labels), so both are accepted without remapping. Menus
+stay keyboard/mouse, and detection depends on the OS/driver handing the pad to
+the browser.
 
 ## The arena
 

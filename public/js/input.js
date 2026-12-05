@@ -1,11 +1,22 @@
 /**
- * Keyboard input for the local player. Both arrow keys and WASD work, because
- * each player is on their own machine and only ever controls one runner.
+ * Keyboard and gamepad input for the local player. Arrow keys and WASD work,
+ * and a paired controller can drive the same runner. Each player is on their
+ * own machine and only ever controls one runner.
  */
 
 const LEFT = new Set(['ArrowLeft', 'KeyA']);
 const RIGHT = new Set(['ArrowRight', 'KeyD']);
 const JUMP = new Set(['Space', 'KeyW', 'ArrowUp', 'KeyZ']);
+
+const STICK_DEADZONE = 0.3;
+// Standard gamepad layout: 14 is D-pad left, 15 is D-pad right.
+const DPAD_LEFT = 14;
+const DPAD_RIGHT = 15;
+// Standard gamepad positions: 0 is the bottom face button and 1 is the right
+// one. A Switch Pro labels those B and A (the reverse of Xbox), so accepting
+// both means either primary face button jumps without a remap.
+const JUMP_BUTTONS = [0, 1];
+const NINTENDO_ID = /nintendo|switch|joy-con|pro controller|057e/i;
 
 function isTypingTarget(target) {
   if (!(target instanceof HTMLElement)) return false;
@@ -17,25 +28,110 @@ function isTypingTarget(target) {
   );
 }
 
+export function isNintendoPad(pad) {
+  return Boolean(pad && NINTENDO_ID.test(pad.id || ''));
+}
+
+/**
+ * Read the parts of a gamepad this game uses. Kept pure so the mapping can be
+ * checked without physical hardware.
+ */
+export function readGamepad(pad) {
+  if (!pad || !pad.connected) return { left: false, right: false, jump: false };
+  const axis = Number(pad.axes?.[0]) || 0;
+  const pressed = (index) => {
+    const button = pad.buttons?.[index];
+    return Boolean(button && (button.pressed || button.value > 0.5));
+  };
+  return {
+    left: axis < -STICK_DEADZONE || pressed(DPAD_LEFT),
+    right: axis > STICK_DEADZONE || pressed(DPAD_RIGHT),
+    jump: JUMP_BUTTONS.some((index) => pressed(index)),
+  };
+}
+
+function connectedGamepad() {
+  if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return null;
+  try {
+    const pads = navigator.getGamepads();
+    if (!pads) return null;
+    for (let index = 0; index < pads.length; index++) {
+      const pad = pads[index];
+      if (pad && pad.connected) return pad;
+    }
+  } catch {
+    // The API can be blocked by policy; behave as if no pad is present.
+  }
+  return null;
+}
+
 export class Input {
-  constructor() {
+  constructor({ onGamepadChange } = {}) {
     this.left = false;
     this.right = false;
     this.jumpHeld = false;
     this.jumpPressed = false;
-    this.enabled = true;
+    // Disabled until a match starts, so menu typing and space activation are
+    // left alone.
+    this._enabled = false;
+
+    this.keyLeft = false;
+    this.keyRight = false;
+    this.keyJumpHeld = false;
+    this.padLeft = false;
+    this.padRight = false;
+    this.padJumpHeld = false;
+    this.padJumpDown = false;
+    this.pad = null;
+    this.padKey = '';
+    this.onGamepadChange = onGamepadChange;
 
     this.onKeyDown = (event) => this.handle(event, true);
     this.onKeyUp = (event) => this.handle(event, false);
     this.onBlur = () => {
-      this.left = false;
-      this.right = false;
-      this.jumpHeld = false;
+      this.keyLeft = false;
+      this.keyRight = false;
+      this.keyJumpHeld = false;
+      this.refresh();
     };
+    this.onGamepadConnected = () => this.poll();
+    this.onGamepadDisconnected = () => this.poll();
 
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onBlur);
+    window.addEventListener('gamepadconnected', this.onGamepadConnected);
+    window.addEventListener('gamepaddisconnected', this.onGamepadDisconnected);
+
+    this.frame = 0;
+    if (typeof requestAnimationFrame === 'function') {
+      this.tick = () => {
+        this.poll();
+        this.frame = requestAnimationFrame(this.tick);
+      };
+      this.frame = requestAnimationFrame(this.tick);
+    }
+  }
+
+  get enabled() {
+    return this._enabled;
+  }
+
+  set enabled(value) {
+    const next = Boolean(value);
+    if (next === this._enabled) return;
+    this._enabled = next;
+    if (next) {
+      // A button already held when input turns on is not a new press.
+      this.padJumpDown = readGamepad(this.pad).jump;
+      this.jumpPressed = false;
+    } else {
+      this.padLeft = false;
+      this.padRight = false;
+      this.padJumpHeld = false;
+      this.jumpPressed = false;
+      this.refresh();
+    }
   }
 
   handle(event, down) {
@@ -48,12 +144,55 @@ export class Input {
 
     event.preventDefault();
 
-    if (isLeft) this.left = down;
-    if (isRight) this.right = down;
+    if (isLeft) this.keyLeft = down;
+    if (isRight) this.keyRight = down;
     if (isJump) {
       if (down && !event.repeat) this.jumpPressed = true;
-      this.jumpHeld = down;
+      this.keyJumpHeld = down;
     }
+    this.refresh();
+  }
+
+  refresh() {
+    this.left = this.keyLeft || this.padLeft;
+    this.right = this.keyRight || this.padRight;
+    this.jumpHeld = this.keyJumpHeld || this.padJumpHeld;
+  }
+
+  poll() {
+    const pad = connectedGamepad();
+    this.setPad(pad);
+    const state = readGamepad(pad);
+
+    if (this.enabled) {
+      this.padLeft = state.left;
+      this.padRight = state.right;
+      this.padJumpHeld = state.jump;
+      if (state.jump && !this.padJumpDown) this.jumpPressed = true;
+    } else {
+      this.padLeft = false;
+      this.padRight = false;
+      this.padJumpHeld = false;
+    }
+    // Track the button even while disabled so starting a match with jump held
+    // does not fire an unintended jump.
+    this.padJumpDown = state.jump;
+    this.refresh();
+  }
+
+  setPad(pad) {
+    const key = pad ? `${pad.index}|${pad.id}|${pad.mapping}` : '';
+    if (key === this.padKey) {
+      this.pad = pad;
+      return;
+    }
+    this.pad = pad;
+    this.padKey = key;
+    // A pad arriving with a button already held should not fire immediately.
+    this.padJumpDown = readGamepad(pad).jump;
+    this.onGamepadChange?.(
+      pad ? { id: pad.id, mapping: pad.mapping, nintendo: isNintendoPad(pad) } : null
+    );
   }
 
   /** True once per physical jump press. */
@@ -64,15 +203,24 @@ export class Input {
   }
 
   clear() {
-    this.left = false;
-    this.right = false;
-    this.jumpHeld = false;
+    this.keyLeft = false;
+    this.keyRight = false;
+    this.keyJumpHeld = false;
+    this.padLeft = false;
+    this.padRight = false;
+    this.padJumpHeld = false;
     this.jumpPressed = false;
+    // A held button should not count as a fresh press on the next frame.
+    this.padJumpDown = readGamepad(this.pad).jump;
+    this.refresh();
   }
 
   destroy() {
+    if (this.frame) cancelAnimationFrame(this.frame);
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onBlur);
+    window.removeEventListener('gamepadconnected', this.onGamepadConnected);
+    window.removeEventListener('gamepaddisconnected', this.onGamepadDisconnected);
   }
 }
