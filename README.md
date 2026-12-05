@@ -1,1 +1,126 @@
-# coin-battle
+# Coin Clash — Golden Gulch
+
+A two-player, browser-based coin battle inspired by the Coin Battle mode from
+*Super Mario Bros.*-style games. One compact level, 90 seconds, two people in
+different locations collecting coins against each other in real time.
+
+No accounts, no downloads for players. Host a room, share a four-letter code (or
+the invite link), ready up, and play.
+
+This is the playtest build: original code and original art, no Nintendo assets.
+
+## Run it
+
+Requires Node.js 20 or newer.
+
+```bash
+npm install
+npm start
+```
+
+Open <http://localhost:3000>. To let someone in another location join, expose
+port 3000 with any Node host or tunnel and share the URL it gives you. The server
+listens on `0.0.0.0` and respects `PORT`, so `PORT=8080 npm start` works too.
+
+## Put it online
+
+Any host that runs a Node process and keeps WebSocket connections open works
+(Render, Fly.io, Railway, a small VPS). The included container recipe is the
+shortest path:
+
+```bash
+docker build -t coin-clash .
+docker run --rm -p 3000:3000 coin-clash
+```
+
+Put it behind HTTPS and the client automatically switches to `wss://`. Health
+check: `GET /healthz`. Rooms are in memory, so restarting the process clears
+any live rooms.
+
+## Play with a friend
+
+1. One player enters a name and clicks **Host a battle**.
+2. Send the room code or the **Copy invite link** link to the other player.
+3. They open the link (or enter the code under **Join**), type a name, and join.
+4. Both players click **I'm ready**; the host clicks **Start battle**.
+5. Most coins when the clock hits zero wins. Ready up again for a rematch.
+
+**Practice solo** drops you into the same arena on your own, useful for testing
+the controls and seeing the level.
+
+## Controls
+
+| Action | Keys |
+| --- | --- |
+| Move | `A` / `D` or `←` / `→` |
+| Jump | `Space`, `W`, or `↑` (hold for a higher jump) |
+
+Desktop keyboard for now; a phone or tablet can join but cannot play yet.
+
+## The arena
+
+Golden Gulch is one screen wide (40×16 tiles) and mirrored around the middle so
+both spawns are equal.
+
+- **Coins** are worth 1 and respawn seven seconds after pickup.
+- **Gold `?` blocks** pay 3 coins. Each player has their own 8-second cooldown per
+  block, so a block is never "used up" for your rival.
+- **The central brick bridge** is only reachable by jumping from the side
+  platforms; the two high coins above the bridge's `?` blocks are the riskiest
+  pickups — hop onto a block, then jump for the coin.
+- **Grumps** patrol the walkways. Land on one to squash it for a few seconds;
+  touch one and you are stunned and knocked back.
+- The middle floor dip hides two easy coins and costs a small jump to leave.
+
+## How it works
+
+```
+server.js            Node HTTP + WebSocket server: static files, rooms, referee
+shared/level.js      Deterministic level data used by both sides
+public/index.html    Home, lobby, HUD, results
+public/style.css     All styling
+public/js/main.js    Screen flow, room lifecycle, HUD/results rendering
+public/js/game.js    Fixed-step platformer simulation and network events
+public/js/render.js  Canvas art for the arena, runners, coins and effects
+public/js/input.js   Keyboard handling
+public/js/net.js     Tiny WebSocket client
+```
+
+- **Movement is local.** Each browser simulates its own runner at a fixed 60 Hz,
+  so controls respond immediately regardless of distance.
+- **The server is the referee.** Coins, coin-block cooldowns, scores and the match
+  clock live in the room on the server. A pickup is predicted locally for
+  responsiveness, then confirmed or denied by the server. The score can only come
+  from the server.
+- **Positions** are sent at 25 Hz; the opponent is interpolated and drawn with
+  their name tag.
+- **Rooms** are in memory: two players, a four-letter code, deleted when everyone
+  leaves. Restarting the server clears rooms.
+
+## Known limits (on purpose, for this first build)
+
+- Two players only, one level, no accounts or persistent stats.
+- No reconnection: if the connection drops mid-match, the round ends and you
+  return to the menu.
+- If a player leaves mid-match, the other player gets the results screen with the
+  score at that moment.
+- No mobile touch controls and no gamepad support.
+- The server is a plain Node process; it needs a host that can run `npm start`
+  and keep a WebSocket open (Render, Fly.io, Railway, a VPS, or a tunnel).
+- Friendly-game trust model: the server checks every claim against the last
+  position the client reported. That stops accidental or casual cheating, but it
+  is not an anti-cheat system against a modified client.
+
+## Next steps worth taking
+
+- More levels and a level picker.
+- Server-authoritative enemy positions (they are deterministic-ish clients today)
+  so stomps look identical on both screens.
+- Reconnect-within-30-seconds for dropped players.
+- Touch controls for tablets and phones.
+- Sound effects and a music loop.
+
+---
+
+Fan-made tribute. Not affiliated with or endorsed by Nintendo. All art is drawn
+in code and all code is original.

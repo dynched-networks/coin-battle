@@ -1,0 +1,747 @@
+/**
+ * Match simulation.
+ *
+ * The local runner is simulated at a fixed 60 Hz with client-side movement so
+ * controls feel immediate. The opponent is interpolated from 25 Hz snapshots.
+ * Coins, coin blocks, scores and the clock live on the server; this module only
+ * requests a pickup and applies the server's answer.
+ */
+
+import { MATCH_SECONDS, PLAYER, SPAWNS, TILE, WIDTH, isSolidAt } from '../shared/level.js';
+import { Input } from './input.js';
+import { Renderer } from './render.js';
+
+const FIXED_STEP = 1 / 60;
+const GRAVITY = 2300;
+const MAX_FALL = 980;
+const RUN_ACCEL = 2100;
+const AIR_ACCEL = 1500;
+const RUN_MAX = 265;
+const AIR_MAX = 250;
+const FRICTION = 2400;
+const AIR_FRICTION = 420;
+const JUMP_V = -715;
+const JUMP_CUT = -250;
+const COYOTE_TIME = 0.09;
+const JUMP_BUFFER = 0.13;
+const STUN_MS = 900;
+const STUN_INVULN_MS = 1500;
+const MAX_PARTICLES = 260;
+const TAU = Math.PI * 2;
+
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+function approach(value, target, delta) {
+  if (value < target) return Math.min(target, value + delta);
+  if (value > target) return Math.max(target, value - delta);
+  return value;
+}
+
+export class Game {
+  constructor(canvas, level, callbacks = {}) {
+    this.level = level;
+    this.callbacks = callbacks;
+    this.renderer = new Renderer(canvas, level);
+    this.input = new Input();
+    this.input.enabled = false;
+
+    this.players = new Map();
+    this.youId = null;
+    this.mode = 'lobby';
+    this.time = 0;
+    this.acc = 0;
+    this.lastFrame = performance.now();
+    this.lastSend = 0;
+    this.awake = false;
+    this.shake = 0;
+    this.scores = {};
+    this.timeLeft = MATCH_SECONDS;
+    this.startLocal = 0;
+    this.endLocal = 0;
+    this.goUntil = 0;
+
+    this.coinsArr = [];
+    this.coins = new Map();
+    this.blocks = new Map();
+    this.enemies = [];
+    this.particles = [];
+    this.popups = [];
+
+    this.buildEntities();
+    this.frame = this.frame.bind(this);
+    requestAnimationFrame(this.frame);
+  }
+
+  buildEntities() {
+    this.coinsArr = this.level.coins.map((coin, index) => ({
+      ...coin,
+      phase: index * 2.399,
+      taken: false,
+      hidden: false,
+    }));
+    this.coins = new Map(this.coinsArr.map((coin) => [coin.id, coin]));
+    this.blocks = new Map(
+      this.level.blocks.map((block) => [block.id, { ...block, bumpAt: 0 }])
+    );
+    this.resetEnemies();
+  }
+
+  resetEnemies() {
+    this.enemies = this.level.enemies.map((enemy) => ({
+      ...enemy,
+      w: 26,
+      h: 24,
+      x: enemy.startX,
+      y: enemy.top - 24,
+      dir: enemy.dir,
+      squashUntil: 0,
+    }));
+  }
+
+  setAwake(value) {
+    this.awake = value;
+    this.input.enabled = value;
+    if (value) {
+      this.lastFrame = performance.now();
+      this.acc = 0;
+    } else {
+      this.input.clear();
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Room state
+  // -------------------------------------------------------------------------
+
+  setPlayers(list, youId) {
+    this.youId = youId;
+    const seen = new Set();
+    for (const info of list) {
+      seen.add(info.id);
+      let player = this.players.get(info.id);
+      if (!player) {
+        const spawn = SPAWNS[info.slot] || SPAWNS[0];
+        player = {
+          id: info.id,
+          name: info.name,
+          slot: info.slot,
+          color: info.color,
+          x: spawn.x,
+          y: spawn.y,
+          w: PLAYER.w,
+          h: PLAYER.h,
+          vx: 0,
+          vy: 0,
+          face: info.slot === 1 ? -1 : 1,
+          grounded: false,
+          runPhase: 0,
+          stunUntil: 0,
+          invulnUntil: 0,
+          squash: 0,
+          jumpBuffer: 0,
+          coyote: 0,
+          jumping: false,
+          stunMs: 0,
+          targetX: spawn.x,
+          targetY: spawn.y,
+          peerFx: 1,
+          peerAnim: 'idle',
+          blockCooldowns: new Map(),
+        };
+        this.players.set(info.id, player);
+      } else {
+        player.name = info.name;
+        player.slot = info.slot;
+        player.color = info.color;
+      }
+    }
+    for (const id of [...this.players.keys()]) {
+      if (!seen.has(id)) this.players.delete(id);
+    }
+  }
+
+  localPlayer() {
+    return this.youId ? this.players.get(this.youId) : null;
+  }
+
+  beginMatch(msg) {
+    // Keep every local deadline on the performance.now() clock; server times are
+    // converted to "milliseconds from now" so the two clocks never mix.
+    const now = performance.now();
+    this.startLocal = now + (msg.startAt - msg.serverNow);
+    this.endLocal = now + (msg.endsAt - msg.serverNow);
+    this.mode = 'countdown';
+    this.scores = Object.fromEntries((msg.players || []).map((p) => [p.id, 0]));
+    this.setPlayers(msg.players || [], this.youId);
+    this.timeLeft = Math.max(0, (this.endLocal - now) / 1000);
+    this.goUntil = 0;
+    this.acc = 0;
+
+    for (const coin of this.coinsArr) {
+      coin.taken = false;
+      coin.hidden = false;
+    }
+    for (const block of this.blocks.values()) block.bumpAt = 0;
+    this.resetEnemies();
+    for (const player of this.players.values()) {
+      this.resetPlayer(player);
+    }
+    this.particles.length = 0;
+    this.popups.length = 0;
+    this.input.clear();
+  }
+
+  resetPlayer(player) {
+    const spawn = SPAWNS[player.slot] || SPAWNS[0];
+    player.x = spawn.x;
+    player.y = spawn.y;
+    player.vx = 0;
+    player.vy = 0;
+    player.face = player.slot === 1 ? -1 : 1;
+    player.grounded = false;
+    player.stunUntil = 0;
+    player.invulnUntil = 0;
+    player.stunMs = 0;
+    player.squash = 0;
+    player.jumpBuffer = 0;
+    player.coyote = 0;
+    player.jumping = false;
+    player.runPhase = 0;
+    player.targetX = spawn.x;
+    player.targetY = spawn.y;
+    player.peerAnim = 'idle';
+    player.blockCooldowns.clear();
+  }
+
+  resetToLobby() {
+    this.mode = 'lobby';
+    this.scores = {};
+    this.timeLeft = MATCH_SECONDS;
+    this.startLocal = 0;
+    this.endLocal = 0;
+    this.acc = 0;
+    for (const coin of this.coinsArr) {
+      coin.taken = false;
+      coin.hidden = false;
+    }
+    for (const block of this.blocks.values()) block.bumpAt = 0;
+    this.resetEnemies();
+    for (const player of this.players.values()) this.resetPlayer(player);
+    this.particles.length = 0;
+    this.popups.length = 0;
+    this.shake = 0;
+  }
+
+  setRemoteState(msg) {
+    if (msg.id === this.youId) return;
+    const player = this.players.get(msg.id);
+    if (!player) return;
+    player.targetX = msg.x;
+    player.targetY = msg.y;
+    player.peerVx = msg.vx;
+    player.peerFx = msg.face === -1 ? -1 : 1;
+    player.peerAnim = ['idle', 'run', 'jump', 'stun'].includes(msg.anim) ? msg.anim : 'idle';
+    player.stunMs = Math.max(0, Number(msg.stun) || 0);
+    if (Math.abs(player.targetX - player.x) > 240 || Math.abs(player.targetY - player.y) > 180) {
+      player.x = player.targetX;
+      player.y = player.targetY;
+    }
+  }
+
+  applyScores(scores) {
+    if (scores && typeof scores === 'object') this.scores = { ...scores };
+  }
+
+  applyTimeLeft(ms) {
+    const left = Math.max(0, Number(ms) || 0) / 1000;
+    const now = performance.now();
+    const localLeft = Math.max(0, (this.endLocal - now) / 1000);
+    if (Math.abs(localLeft - left) > 0.35) {
+      this.endLocal = now + left * 1000;
+    }
+  }
+
+  serverPlaying(msg) {
+    if (msg.endsAt && msg.serverNow) {
+      this.endLocal = performance.now() + (msg.endsAt - msg.serverNow);
+    }
+    if (this.mode === 'countdown') {
+      this.startLocal = performance.now();
+    }
+  }
+
+  applyTake(msg) {
+    this.applyScores(msg.scores);
+    if (msg.kind === 'coin') {
+      const coin = this.coins.get(msg.id);
+      if (coin) {
+        coin.taken = true;
+        coin.hidden = false;
+      }
+      const by = this.players.get(msg.by);
+      if (coin && by) this.popup(coin.x, coin.y - 20, '+1', by.color);
+    } else if (msg.kind === 'block') {
+      const block = this.blocks.get(msg.id);
+      if (block) {
+        block.bumpAt = performance.now();
+        this.burst(block.x, block.y - 6, '#ffd75e', 10, 170);
+      }
+      const by = this.players.get(msg.by);
+      if (block && by) this.popup(block.x, block.y - 28, `+${msg.reward ?? 3}`, by.color);
+      if (by && by.id === this.youId) by.blockCooldowns.set(msg.id, performance.now() + 8000);
+    }
+  }
+
+  applyDeny(kind, id) {
+    if (kind === 'coin') {
+      const coin = this.coins.get(id);
+      if (coin && !coin.taken) {
+        coin.hidden = false;
+        this.burst(coin.x, coin.y, '#ffd75e', 3, 70);
+      }
+      return;
+    }
+    const player = this.localPlayer();
+    if (player) player.blockCooldowns.set(id, performance.now() + 1000);
+    const block = this.blocks.get(id);
+    if (block) this.popup(block.x, block.y - 18, 'not yet', '#b9c7dd');
+  }
+
+  applyRespawn(ids) {
+    for (const id of ids) {
+      const coin = this.coins.get(id);
+      if (!coin) continue;
+      coin.taken = false;
+      coin.hidden = false;
+      this.burst(coin.x, coin.y, '#ffe27a', 5, 90);
+    }
+  }
+
+  applyOver() {
+    this.mode = 'over';
+    this.input.clear();
+    this.acc = 0;
+  }
+
+  // -------------------------------------------------------------------------
+  // Frame loop
+  // -------------------------------------------------------------------------
+
+  frame(timestamp) {
+    requestAnimationFrame(this.frame);
+    const dt = Math.min(0.05, Math.max(0, (timestamp - this.lastFrame) / 1000));
+    this.lastFrame = timestamp;
+    if (!this.awake) return;
+
+    this.time += dt;
+    this.update(dt);
+    this.renderer.draw(this);
+
+    this.callbacks.onHud?.({
+      mode: this.mode,
+      timeLeft: this.timeLeft,
+      countdown:
+        this.mode === 'countdown'
+          ? clamp(Math.ceil((this.startLocal - performance.now()) / 1000), 1, 3)
+          : 0,
+      go: performance.now() < this.goUntil,
+      players: [...this.players.values()]
+        .sort((a, b) => a.slot - b.slot)
+        .map((p) => ({
+          id: p.id,
+          name: p.name,
+          slot: p.slot,
+          color: p.color,
+          score: this.scores[p.id] || 0,
+        })),
+    });
+  }
+
+  update(dt) {
+    const now = performance.now();
+
+    if (this.mode === 'countdown' && now >= this.startLocal) {
+      this.mode = 'playing';
+      this.goUntil = now + 700;
+      this.input.takeJump();
+    }
+
+    if (this.mode === 'playing' || this.mode === 'countdown') {
+      this.timeLeft = Math.max(0, (this.endLocal - now) / 1000);
+      if (this.mode === 'playing' && this.timeLeft <= 0) {
+        this.timeLeft = 0;
+        this.mode = 'over';
+        this.input.clear();
+      }
+    }
+
+    for (const player of this.players.values()) {
+      if (player.id === this.youId) {
+        player.stunMs = Math.max(0, player.stunUntil - now);
+      } else {
+        player.stunMs = Math.max(0, player.stunMs - dt * 1000);
+      }
+      player.squash = Math.max(0, player.squash - dt * 3.2);
+    }
+
+    this.updateRemote(dt);
+    this.updateEnemies(dt);
+    this.updateEffects(dt);
+    this.shake = Math.max(0, this.shake - dt * 18);
+
+    if (this.mode === 'playing') {
+      this.acc += dt;
+      let steps = 0;
+      while (this.acc >= FIXED_STEP && steps < 5) {
+        this.step(FIXED_STEP);
+        this.acc -= FIXED_STEP;
+        steps += 1;
+      }
+    } else {
+      this.acc = 0;
+    }
+
+    this.sendState(now);
+  }
+
+  updateRemote(dt) {
+    for (const player of this.players.values()) {
+      if (player.id === this.youId) continue;
+      const k = Math.min(1, dt * 15);
+      player.x += (player.targetX - player.x) * k;
+      player.y += (player.targetY - player.y) * k;
+      player.face = player.peerFx || 1;
+      player.vx = player.peerVx || 0;
+      player.grounded = player.peerAnim !== 'jump';
+      player.runPhase += Math.abs(player.vx) * dt * 0.06;
+    }
+  }
+
+  updateEnemies(dt) {
+    const now = performance.now();
+    for (const enemy of this.enemies) {
+      if (now < enemy.squashUntil) continue;
+      enemy.x += enemy.dir * enemy.speed * dt;
+      if (enemy.x < enemy.minX) {
+        enemy.x = enemy.minX;
+        enemy.dir = 1;
+      }
+      if (enemy.x + enemy.w > enemy.maxX) {
+        enemy.x = enemy.maxX - enemy.w;
+        enemy.dir = -1;
+      }
+    }
+  }
+
+  step(dt) {
+    const player = this.localPlayer();
+    if (!player) return;
+    const now = performance.now();
+    const stunned = now < player.stunUntil;
+    const direction = stunned ? 0 : (this.input.right ? 1 : 0) - (this.input.left ? 1 : 0);
+
+    if (!stunned) {
+      if (this.input.takeJump()) player.jumpBuffer = JUMP_BUFFER;
+    } else {
+      this.input.takeJump();
+    }
+    player.jumpBuffer = Math.max(0, player.jumpBuffer - dt);
+    if (player.grounded) player.coyote = COYOTE_TIME;
+    else player.coyote = Math.max(0, player.coyote - dt);
+
+    if (direction !== 0) {
+      const max = player.grounded ? RUN_MAX : AIR_MAX;
+      const accel = player.grounded ? RUN_ACCEL : AIR_ACCEL;
+      player.vx = approach(player.vx, direction * max, accel * dt);
+      player.face = direction;
+    } else {
+      player.vx = approach(player.vx, 0, (player.grounded ? FRICTION : AIR_FRICTION) * dt);
+    }
+
+    if (player.jumpBuffer > 0 && player.coyote > 0 && !stunned) {
+      player.vy = JUMP_V;
+      player.grounded = false;
+      player.coyote = 0;
+      player.jumpBuffer = 0;
+      player.jumping = true;
+      this.dust(player.x + player.w / 2, player.y + player.h, 4, 0.5);
+    }
+
+    // Only a jump the player started gets cut short; stomp bounces and stun
+    // knockback must keep their full arc even with jump released.
+    if (player.jumping && !this.input.jumpHeld && player.vy < JUMP_CUT) {
+      player.vy = JUMP_CUT;
+    }
+
+    player.vy = Math.min(MAX_FALL, player.vy + GRAVITY * dt);
+    const fallSpeed = player.vy;
+
+    this.moveX(player, player.vx * dt);
+    const dy = player.vy * dt;
+    const result = this.moveY(player, dy);
+    if (dy > 0) {
+      if (result.landed && !player.grounded) {
+        player.squash = Math.min(0.5, fallSpeed / 1900);
+        if (fallSpeed > 420) {
+          this.dust(player.x + player.w / 2, player.y + player.h, 6, 0.9);
+          this.shake = Math.max(this.shake, Math.min(4, fallSpeed / 260));
+        }
+      }
+      player.grounded = result.landed;
+      if (player.grounded) player.jumping = false;
+    } else if (dy < 0) {
+      player.grounded = false;
+    }
+
+    if (player.grounded && Math.abs(player.vx) > 40) {
+      player.runPhase += Math.abs(player.vx) * dt * 0.06;
+      if (Math.random() < dt * 9) this.dust(player.x + player.w / 2, player.y + player.h, 1, 0.3);
+    }
+
+    this.collectCoins(player);
+    this.checkEnemies(player);
+  }
+
+  moveX(player, dx) {
+    if (dx === 0) {
+      player.x = clamp(player.x, 0, WIDTH - player.w);
+      return;
+    }
+    player.x += dx;
+    const top = Math.floor(player.y / TILE);
+    const bottom = Math.floor((player.y + player.h - 1) / TILE);
+    const startX = Math.floor((player.x - dx) / TILE);
+
+    if (dx > 0) {
+      const right = Math.floor((player.x + player.w - 1) / TILE);
+      for (let tx = startX; tx <= right; tx++) {
+        for (let ty = top; ty <= bottom; ty++) {
+          if (isSolidAt(this.level, tx, ty)) {
+            player.x = tx * TILE - player.w;
+            player.vx = 0;
+            return;
+          }
+        }
+      }
+    } else {
+      const left = Math.floor(player.x / TILE);
+      for (let tx = startX; tx >= left; tx--) {
+        for (let ty = top; ty <= bottom; ty++) {
+          if (isSolidAt(this.level, tx, ty)) {
+            player.x = (tx + 1) * TILE;
+            player.vx = 0;
+            return;
+          }
+        }
+      }
+    }
+
+    if (player.x < 0) {
+      player.x = 0;
+      player.vx = 0;
+    }
+    if (player.x + player.w > WIDTH) {
+      player.x = WIDTH - player.w;
+      player.vx = 0;
+    }
+  }
+
+  moveY(player, dy) {
+    if (dy === 0) return { landed: false };
+    player.y += dy;
+
+    const left = Math.floor(player.x / TILE);
+    const right = Math.floor((player.x + player.w - 1) / TILE);
+
+    if (dy > 0) {
+      // Include the feet row: when the feet are exactly on a surface (or a
+      // fraction of a pixel into it) the landing must resolve every frame,
+      // otherwise the player alternates between grounded and airborne.
+      const bottom = Math.floor((player.y + player.h) / TILE);
+      for (let ty = Math.floor(player.y / TILE); ty <= bottom; ty++) {
+        for (let tx = left; tx <= right; tx++) {
+          if (isSolidAt(this.level, tx, ty)) {
+            player.y = ty * TILE - player.h;
+            player.vy = 0;
+            return { landed: true };
+          }
+        }
+      }
+      return { landed: false };
+    }
+
+    const top = Math.floor(player.y / TILE);
+    for (let ty = Math.floor((player.y + player.h - 1) / TILE); ty >= top; ty--) {
+      for (let tx = left; tx <= right; tx++) {
+        if (isSolidAt(this.level, tx, ty)) {
+          player.y = (ty + 1) * TILE;
+          player.vy = 0;
+          player.jumping = false;
+          if (this.level.tiles[ty][tx] === '?') this.hitBlock(tx, ty);
+          return { landed: false };
+        }
+      }
+    }
+    return { landed: false };
+  }
+
+  hitBlock(tx, ty) {
+    const id = `b${tx}-${ty}`;
+    const block = this.blocks.get(id);
+    const player = this.localPlayer();
+    if (!block || !player) return;
+    const now = performance.now();
+    const readyAt = player.blockCooldowns.get(id) || 0;
+    block.bumpAt = now;
+    if (now < readyAt) {
+      this.popup(block.x, block.y - 16, 'wait', '#c2cfe2');
+      return;
+    }
+    player.blockCooldowns.set(id, now + 700);
+    this.burst(block.x, block.y - 8, '#ffd75e', 5, 120);
+    this.callbacks.onPick?.('block', id);
+  }
+
+  collectCoins(player) {
+    const cx = player.x + player.w / 2;
+    const cy = player.y + player.h / 2;
+    for (const coin of this.coinsArr) {
+      if (coin.taken || coin.hidden) continue;
+      if (Math.abs(coin.x - cx) < player.w / 2 + 12 && Math.abs(coin.y - cy) < player.h / 2 + 12) {
+        coin.hidden = true;
+        this.burst(coin.x, coin.y, '#ffe27a', 7, 130);
+        this.callbacks.onPick?.('coin', coin.id);
+      }
+    }
+  }
+
+  checkEnemies(player) {
+    const now = performance.now();
+    if (now < player.invulnUntil || now < player.stunUntil) return;
+    for (const enemy of this.enemies) {
+      if (now < enemy.squashUntil) continue;
+      const overlap =
+        player.x < enemy.x + enemy.w &&
+        player.x + player.w > enemy.x &&
+        player.y < enemy.y + enemy.h &&
+        player.y + player.h > enemy.y;
+      if (!overlap) continue;
+
+      const stomping = player.vy > 120 && player.y + player.h - enemy.y < 26;
+      if (stomping) {
+        player.vy = -520;
+        player.grounded = false;
+        player.jumping = false;
+        player.y = enemy.y - player.h - 2;
+        enemy.squashUntil = now + 5000;
+        this.burst(enemy.x + enemy.w / 2, enemy.y + 8, '#c6a6ff', 9, 170);
+        this.shake = Math.max(this.shake, 3);
+      } else {
+        player.stunUntil = now + STUN_MS;
+        player.invulnUntil = now + STUN_INVULN_MS;
+        const away = player.x + player.w / 2 < enemy.x + enemy.w / 2 ? -1 : 1;
+        player.vx = away * 240;
+        player.vy = -330;
+        player.grounded = false;
+        player.jumping = false;
+        this.shake = Math.max(this.shake, 6);
+        this.burst(player.x + player.w / 2, player.y + 12, '#ff9d7a', 9, 180);
+        this.popup(player.x + player.w / 2, player.y - 8, 'stunned', '#ff9d7a');
+      }
+      break;
+    }
+  }
+
+  sendState(now) {
+    if (this.mode !== 'playing' && this.mode !== 'countdown') return;
+    if (now - this.lastSend < 38) return;
+    const player = this.localPlayer();
+    if (!player) return;
+    this.lastSend = now;
+    const moving = Math.abs(player.vx) > 20;
+    const anim = player.stunMs > 0 ? 'stun' : !player.grounded ? 'jump' : moving ? 'run' : 'idle';
+    this.callbacks.onState?.({
+      x: player.x,
+      y: player.y,
+      vx: player.vx,
+      vy: player.vy,
+      face: player.face,
+      anim,
+      stun: Math.round(player.stunMs),
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Effects
+  // -------------------------------------------------------------------------
+
+  burst(x, y, color, count, speed) {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * TAU;
+      const velocity = speed * (0.35 + Math.random() * 0.75);
+      this.pushParticle({
+        x,
+        y,
+        vx: Math.cos(angle) * velocity,
+        vy: Math.sin(angle) * velocity - speed * 0.25,
+        life: 0.35 + Math.random() * 0.4,
+        max: 0.75,
+        size: 1.8 + Math.random() * 2.6,
+        color,
+        gravity: 700,
+        kind: Math.random() > 0.6 ? 'star' : 'circle',
+      });
+    }
+  }
+
+  dust(x, y, count, power) {
+    for (let i = 0; i < count; i++) {
+      this.pushParticle({
+        x: x + (Math.random() * 2 - 1) * 9,
+        y: y - 2,
+        vx: (Math.random() * 2 - 1) * 40 * power,
+        vy: -20 - Math.random() * 55 * power,
+        life: 0.25 + Math.random() * 0.25,
+        max: 0.5,
+        size: 2 + Math.random() * 2.4,
+        color: 'rgba(240, 234, 214, 0.75)',
+        gravity: 120,
+        kind: 'circle',
+      });
+    }
+  }
+
+  popup(x, y, text, color) {
+    this.popups.push({ x, y, text, color, life: 0.9, max: 0.9 });
+    if (this.popups.length > 30) this.popups.shift();
+  }
+
+  pushParticle(particle) {
+    if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
+    this.particles.push({ rotation: Math.random() * TAU, ...particle, life: particle.life, max: particle.life });
+  }
+
+  updateEffects(dt) {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const particle = this.particles[i];
+      particle.life -= dt;
+      if (particle.life <= 0) {
+        this.particles.splice(i, 1);
+        continue;
+      }
+      particle.vy += (particle.gravity ?? 500) * dt;
+      particle.x += particle.vx * dt;
+      particle.y += particle.vy * dt;
+      particle.vx *= 1 - 1.6 * dt;
+      if (particle.kind === 'square') particle.rotation += dt * 6;
+    }
+    for (let i = this.popups.length - 1; i >= 0; i--) {
+      const popup = this.popups[i];
+      popup.life -= dt;
+      popup.y -= dt * 26;
+      if (popup.life <= 0) this.popups.splice(i, 1);
+    }
+  }
+}

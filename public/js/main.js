@@ -1,0 +1,764 @@
+/**
+ * App shell: home screen, room lifecycle, HUD, results and connection handling.
+ */
+
+import { MATCH_SECONDS, buildLevel } from '../shared/level.js';
+import { Game } from './game.js';
+import { Net } from './net.js';
+
+const $ = (id) => document.getElementById(id);
+const NAME_KEY = 'coinclash.name';
+
+const elements = {
+  viewHome: $('view-home'),
+  viewRoom: $('view-room'),
+  canvas: $('game'),
+
+  name: $('name-input'),
+  code: $('code-input'),
+  create: $('btn-create'),
+  join: $('btn-join'),
+  solo: $('btn-solo'),
+  homeError: $('home-error'),
+  tabHost: $('tab-host'),
+  tabJoin: $('tab-join'),
+  panelHost: $('panel-host'),
+  panelJoin: $('panel-join'),
+
+  roomCode: $('room-code'),
+  copy: $('btn-copy'),
+  leave: $('btn-leave'),
+  leaveMatch: $('btn-leave-match'),
+  slots: $('lobby-slots'),
+  ready: $('btn-ready'),
+  start: $('btn-start'),
+  lobbyHint: $('lobby-hint'),
+  lobbyPanel: $('lobby-panel'),
+  matchBar: $('match-bar'),
+
+  hud: $('hud'),
+  hudLeft: $('hud-left'),
+  hudLeftName: $('hud-left-name'),
+  hudLeftScore: $('hud-left-score'),
+  hudRight: $('hud-right'),
+  hudRightName: $('hud-right-name'),
+  hudRightScore: $('hud-right-score'),
+  hudTime: $('hud-time'),
+  hudClock: document.querySelector('.hud-clock'),
+  clockFill: $('clock-fill'),
+
+  countdown: $('countdown'),
+  countdownNumber: $('countdown-number'),
+  toast: $('toast'),
+
+  results: $('results'),
+  resultsKicker: $('results-kicker'),
+  resultsTitle: $('results-title'),
+  resultsRows: $('results-rows'),
+  resultsHint: $('results-hint'),
+  rematch: $('btn-rematch'),
+  exit: $('btn-exit'),
+
+  help: $('btn-help'),
+  helpDialog: $('help-dialog'),
+};
+
+const state = {
+  net: null,
+  game: null,
+  youId: null,
+  hostId: null,
+  code: '',
+  players: [],
+  phase: 'lobby',
+  busy: false,
+  leaving: false,
+  resultsOpen: false,
+  rematchAsked: false,
+};
+
+const hudCache = {
+  leftKey: '',
+  rightKey: '',
+  leftScore: null,
+  rightScore: null,
+  leftLeader: null,
+  rightLeader: null,
+  time: '',
+  low: null,
+  countdown: -1,
+  go: false,
+};
+
+let toastTimer = 0;
+let closeTimer = 0;
+
+// ---------------------------------------------------------------------------
+// Screens
+// ---------------------------------------------------------------------------
+
+function setTab(tab) {
+  const host = tab === 'host';
+  elements.tabHost.classList.toggle('active', host);
+  elements.tabJoin.classList.toggle('active', !host);
+  elements.tabHost.setAttribute('aria-selected', String(host));
+  elements.tabJoin.setAttribute('aria-selected', String(!host));
+  elements.panelHost.classList.toggle('hidden', !host);
+  elements.panelJoin.classList.toggle('hidden', host);
+  if (!host) elements.code.focus();
+}
+
+function showHomeError(message) {
+  elements.homeError.textContent = message || '';
+}
+
+function setBusy(busy) {
+  state.busy = busy;
+  for (const button of [elements.create, elements.join, elements.solo]) {
+    button.disabled = busy;
+  }
+}
+
+function showHome() {
+  elements.viewHome.classList.remove('hidden');
+  elements.viewRoom.classList.add('hidden');
+  elements.hud.classList.add('hidden');
+  elements.matchBar.classList.add('hidden');
+  elements.lobbyPanel.classList.add('hidden');
+  elements.countdown.classList.add('hidden');
+  closeResults();
+  clearTimeout(closeTimer);
+}
+
+function openRoom() {
+  showHomeError('');
+  elements.viewHome.classList.add('hidden');
+  elements.viewRoom.classList.remove('hidden');
+  elements.roomCode.textContent = state.code || '----';
+  showLobby();
+  if (state.game) {
+    state.game.setAwake(true);
+    state.game.resetToLobby();
+    state.game.setPlayers(state.players, state.youId);
+  }
+  renderLobby();
+}
+
+function showLobby() {
+  elements.lobbyPanel.classList.remove('hidden');
+  elements.hud.classList.add('hidden');
+  elements.matchBar.classList.add('hidden');
+  elements.countdown.classList.add('hidden');
+  elements.results.classList.add('hidden');
+}
+
+function showMatch() {
+  elements.lobbyPanel.classList.add('hidden');
+  elements.matchBar.classList.remove('hidden');
+  elements.hud.classList.remove('hidden');
+  elements.results.classList.add('hidden');
+}
+
+function goHome() {
+  state.leaving = true;
+  if (state.net) {
+    state.net.send({ t: 'leave' });
+    state.net.close();
+    state.net = null;
+  }
+  if (state.game) {
+    state.game.resetToLobby();
+    state.game.setAwake(false);
+  }
+  state.youId = null;
+  state.hostId = null;
+  state.code = '';
+  state.players = [];
+  state.phase = 'lobby';
+  state.resultsOpen = false;
+  state.rematchAsked = false;
+  showHome();
+  setBusy(false);
+  elements.roomCode.textContent = '----';
+  elements.slots.innerHTML = '';
+  try {
+    history.replaceState({}, '', location.pathname);
+  } catch {
+    // ignore
+  }
+  state.leaving = false;
+}
+
+// ---------------------------------------------------------------------------
+// Connection
+// ---------------------------------------------------------------------------
+
+async function enterRoom(mode, { solo = false } = {}) {
+  if (state.busy) return;
+
+  const name = (elements.name.value || '').trim().slice(0, 14) || 'Player';
+  elements.name.value = name;
+  try {
+    localStorage.setItem(NAME_KEY, name);
+  } catch {
+    // storage can be unavailable; names are optional
+  }
+
+  const code = elements.code.value.trim().toUpperCase();
+  if (mode === 'join' && code.length !== 4) {
+    showHomeError('Enter the 4-letter room code from your host.');
+    elements.code.focus();
+    return;
+  }
+
+  showHomeError('');
+  setBusy(true);
+
+  const net = new Net(handlers);
+  try {
+    const joined = await net.connect({ mode, code, name });
+    state.net = net;
+    state.youId = joined.youId;
+    state.hostId = joined.hostId;
+    state.code = joined.code;
+    state.players = joined.players;
+    state.phase = joined.phase;
+    state.leaving = false;
+    state.resultsOpen = false;
+    state.rematchAsked = false;
+
+    if (!state.game) {
+      const level = buildLevel();
+      state.game = new Game(elements.canvas, level, {
+        onPick: (kind, id) => state.net?.send({ t: 'pick', kind, id }),
+        onState: (position) => state.net?.send({ t: 'pos', ...position }),
+        onHud: renderHud,
+      });
+    }
+
+    state.game.setPlayers(joined.players, joined.youId);
+    state.game.setAwake(true);
+    openRoom();
+    setBusy(false);
+
+    if (solo) {
+      net.send({ t: 'ready', ready: true });
+      net.send({ t: 'start' });
+    }
+  } catch (error) {
+    net.close();
+    setBusy(false);
+    showHomeError(error.message || 'Could not join a battle.');
+  }
+}
+
+function handleConnectionLost() {
+  if (state.leaving || !state.net) return;
+  state.net = null;
+  toast('Connection lost. Returning to the menu…');
+  clearTimeout(closeTimer);
+  closeTimer = setTimeout(() => {
+    goHome();
+    showHomeError('The connection dropped. Host a new room to play again.');
+  }, 1500);
+}
+
+// ---------------------------------------------------------------------------
+// Network handlers
+// ---------------------------------------------------------------------------
+
+const handlers = {
+  room(msg) {
+    if (!state.youId) return;
+    const wasLobby = state.phase === 'lobby';
+    state.players = msg.players;
+    state.hostId = msg.hostId;
+    state.phase = msg.phase;
+    if (state.game) state.game.setPlayers(msg.players, state.youId);
+
+    if (msg.phase === 'lobby' && !wasLobby) {
+      if (state.resultsOpen) closeResults();
+      showLobby();
+      state.game?.resetToLobby();
+    }
+    renderLobby();
+    if (state.resultsOpen) updateRematchState();
+  },
+
+  begin(msg) {
+    state.players = msg.players;
+    state.phase = 'countdown';
+    closeResults();
+    showMatch();
+    hudCache.countdown = -1;
+    if (state.game) {
+      state.game.setPlayers(msg.players, state.youId);
+      state.game.beginMatch(msg);
+    }
+    renderLobby();
+  },
+
+  phase(msg) {
+    if (msg.phase === 'playing') {
+      state.phase = 'playing';
+      state.game?.serverPlaying(msg);
+    }
+  },
+
+  peer(msg) {
+    state.game?.setRemoteState(msg);
+  },
+
+  take(msg) {
+    state.game?.applyTake(msg);
+  },
+
+  respawn(msg) {
+    state.game?.applyRespawn(msg.ids || []);
+  },
+
+  deny(msg) {
+    state.game?.applyDeny(msg.kind, msg.id);
+  },
+
+  tick(msg) {
+    state.game?.applyScores(msg.scores);
+    if (typeof msg.timeLeft === 'number') state.game?.applyTimeLeft(msg.timeLeft);
+  },
+
+  over(msg) {
+    state.phase = 'over';
+    state.players = (msg.results || []).map((player) => ({ ...player, ready: false }));
+    if (state.game) {
+      // Drop a rival who left mid-match so no ghost runner is left on stage.
+      state.game.setPlayers(state.players, state.youId);
+      state.game.applyScores(msg.scores);
+      state.game.applyOver();
+    }
+    showResults(msg);
+    renderLobby();
+  },
+
+  error(msg) {
+    toast(msg.message || 'Something went wrong.');
+  },
+
+  close() {
+    handleConnectionLost();
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Lobby rendering
+// ---------------------------------------------------------------------------
+
+function makeSlot(player, index) {
+  const slot = document.createElement('div');
+  slot.className = player ? 'slot' : 'slot empty';
+
+  const avatar = document.createElement('span');
+  avatar.className = 'slot-avatar';
+  if (player) {
+    avatar.textContent = (player.name || '?').slice(0, 1).toUpperCase();
+    avatar.style.setProperty('--dot', player.color);
+  } else {
+    avatar.textContent = '+';
+  }
+
+  const body = document.createElement('div');
+  body.className = 'slot-body';
+
+  const name = document.createElement('div');
+  name.className = 'slot-name';
+
+  if (player) {
+    const label = document.createElement('span');
+    label.textContent = player.name;
+    name.append(label);
+
+    if (player.id === state.youId) {
+      const you = document.createElement('span');
+      you.className = 'badge';
+      you.textContent = 'you';
+      name.append(you);
+    }
+    if (player.id === state.hostId) {
+      const host = document.createElement('span');
+      host.className = 'badge host';
+      host.textContent = 'host';
+      name.append(host);
+    }
+    if (player.ready) {
+      const ready = document.createElement('span');
+      ready.className = 'badge ready';
+      ready.textContent = 'ready';
+      name.append(ready);
+    }
+  } else {
+    const label = document.createElement('span');
+    label.textContent = 'Waiting for a rival';
+    name.append(label);
+  }
+
+  const sub = document.createElement('div');
+  sub.className = 'slot-sub';
+  if (player) {
+    sub.textContent = player.ready ? 'Ready to scramble' : 'Not ready yet';
+  } else {
+    sub.textContent = index === 0 ? 'Open slot' : 'Share the code to fill it';
+  }
+
+  body.append(name, sub);
+  slot.append(avatar, body);
+  return slot;
+}
+
+function renderLobby() {
+  const players = [...state.players].sort((a, b) => a.slot - b.slot);
+  elements.slots.replaceChildren(makeSlot(players[0], 0), makeSlot(players[1], 1));
+
+  const me = players.find((player) => player.id === state.youId);
+  elements.ready.disabled = !me || state.phase !== 'lobby';
+  elements.ready.textContent = me?.ready ? 'Cancel ready' : "I'm ready";
+
+  const isHost = state.youId === state.hostId;
+  const showStart = isHost && state.phase === 'lobby';
+  elements.start.classList.toggle('hidden', !showStart);
+  const allReady = players.length > 0 && players.every((player) => player.ready);
+  elements.start.disabled = !allReady;
+  elements.start.textContent = players.length === 1 ? 'Start solo battle' : 'Start battle';
+
+  if (state.phase !== 'lobby') {
+    elements.lobbyHint.textContent = '';
+    return;
+  }
+  if (players.length < 2) {
+    elements.lobbyHint.textContent =
+      'Waiting for a rival. Share the code above, or copy the invite link straight to them.';
+  } else if (!allReady) {
+    elements.lobbyHint.textContent = me?.ready
+      ? 'Waiting for your rival to ready up.'
+      : "Ready up when you're set. The host starts the battle.";
+  } else {
+    elements.lobbyHint.textContent = isHost
+      ? 'Everyone is ready. Start the battle!'
+      : 'Everyone is ready. Waiting for the host to start…';
+  }
+}
+
+// ---------------------------------------------------------------------------
+// HUD
+// ---------------------------------------------------------------------------
+
+function formatClock(seconds) {
+  const total = Math.max(0, Math.ceil(seconds));
+  const minutes = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${minutes}:${String(secs).padStart(2, '0')}`;
+}
+
+function setHudCard(card, nameEl, scoreEl, player, leaders, slotLabel) {
+  if (!player) {
+    card.classList.add('hidden');
+    return;
+  }
+  card.classList.remove('hidden');
+  const key = `${player.id}|${player.name}|${player.color}`;
+  const cacheKey = slotLabel === 'left' ? 'leftKey' : 'rightKey';
+  if (hudCache[cacheKey] !== key) {
+    hudCache[cacheKey] = key;
+    nameEl.textContent = player.name;
+    nameEl.dataset.you = player.id === state.youId ? 'true' : 'false';
+    card.querySelector('.hud-dot').style.setProperty('--dot', player.color);
+    hudCache[slotLabel === 'left' ? 'leftScore' : 'rightScore'] = null;
+  }
+  const scoreKey = slotLabel === 'left' ? 'leftScore' : 'rightScore';
+  if (hudCache[scoreKey] !== player.score) {
+    hudCache[scoreKey] = player.score;
+    scoreEl.textContent = String(player.score);
+  }
+  const isLeader = leaders.has(player.id);
+  const leaderKey = slotLabel === 'left' ? 'leftLeader' : 'rightLeader';
+  if (hudCache[leaderKey] !== isLeader) {
+    hudCache[leaderKey] = isLeader;
+    card.classList.toggle('leading', isLeader);
+  }
+}
+
+function renderHud(hud) {
+  if (hud.mode === 'lobby') return;
+
+  const players = [...hud.players].sort((a, b) => a.slot - b.slot);
+  const best = players.length ? Math.max(...players.map((player) => player.score)) : 0;
+  const leaders = new Set(
+    best > 0 && players.filter((player) => player.score === best).length === 1
+      ? players.filter((player) => player.score === best).map((player) => player.id)
+      : []
+  );
+
+  setHudCard(elements.hudLeft, elements.hudLeftName, elements.hudLeftScore, players[0], leaders, 'left');
+  setHudCard(elements.hudRight, elements.hudRightName, elements.hudRightScore, players[1], leaders, 'right');
+
+  const clock = formatClock(hud.timeLeft);
+  if (hudCache.time !== clock) {
+    hudCache.time = clock;
+    elements.hudTime.textContent = clock;
+  }
+  const low = hud.timeLeft <= 15 && hud.mode !== 'lobby';
+  if (hudCache.low !== low) {
+    hudCache.low = low;
+    elements.hudClock?.classList.toggle('low', low);
+  }
+  elements.clockFill.style.width = `${Math.max(0, Math.min(1, hud.timeLeft / MATCH_SECONDS)) * 100}%`;
+
+  if (hud.mode === 'countdown' && hud.countdown > 0) {
+    elements.countdown.classList.remove('hidden');
+    elements.countdown.classList.remove('go');
+    if (hudCache.countdown !== hud.countdown) {
+      hudCache.countdown = hud.countdown;
+      elements.countdownNumber.textContent = String(hud.countdown);
+      restartAnimation(elements.countdownNumber);
+    }
+    hudCache.go = false;
+  } else if (hud.go) {
+    elements.countdown.classList.remove('hidden');
+    elements.countdown.classList.add('go');
+    if (!hudCache.go) {
+      hudCache.go = true;
+      elements.countdownNumber.textContent = 'GO!';
+      restartAnimation(elements.countdownNumber);
+    }
+  } else {
+    elements.countdown.classList.add('hidden');
+    hudCache.go = false;
+    hudCache.countdown = -1;
+  }
+}
+
+function restartAnimation(element) {
+  element.style.animation = 'none';
+  void element.offsetWidth;
+  element.style.animation = '';
+}
+
+// ---------------------------------------------------------------------------
+// Results
+// ---------------------------------------------------------------------------
+
+function showResults(msg) {
+  state.resultsOpen = true;
+  state.rematchAsked = false;
+  const results = msg.results || [];
+  const reason = msg.reason || 'time';
+  const solo = results.length === 1;
+  const winners = new Set(
+    msg.winnerIds ||
+      (results.length
+        ? results.filter((r) => r.score === Math.max(...results.map((x) => x.score))).map((r) => r.id)
+        : [])
+  );
+  const allTied = results.length > 1 && new Set(results.map((r) => r.score)).size === 1;
+  const iWon = winners.has(state.youId);
+
+  elements.resultsKicker.textContent = reason === 'left' ? 'Rival left' : 'Time!';
+  if (reason === 'left') elements.resultsTitle.textContent = 'Rival bailed';
+  else if (solo) elements.resultsTitle.textContent = 'Round complete';
+  else if (allTied) elements.resultsTitle.textContent = 'Dead heat!';
+  else if (iWon) elements.resultsTitle.textContent = 'You win!';
+  else elements.resultsTitle.textContent = 'Rival takes it';
+
+  elements.resultsRows.replaceChildren();
+  for (const result of results) {
+    const row = document.createElement('div');
+    row.className = 'result-row';
+    if (!solo && winners.has(result.id)) row.classList.add('winner');
+
+    const dot = document.createElement('span');
+    dot.className = 'result-dot';
+    dot.style.setProperty('--dot', result.color);
+
+    const name = document.createElement('span');
+    name.className = 'result-name';
+    const label = document.createElement('span');
+    label.textContent = result.name;
+    name.append(label);
+    if (result.id === state.youId) {
+      const you = document.createElement('span');
+      you.className = 'you-tag';
+      you.textContent = 'you';
+      name.append(you);
+    }
+
+    if (!solo && winners.has(result.id)) {
+      const crown = document.createElement('span');
+      crown.className = 'result-crown';
+      crown.textContent = '♛';
+      crown.setAttribute('aria-label', 'Winner');
+      name.append(crown);
+    }
+
+    const score = document.createElement('span');
+    score.className = 'result-score';
+    const coin = document.createElement('span');
+    coin.className = 'coin-mini';
+    const value = document.createElement('b');
+    value.textContent = String(result.score);
+    score.append(coin, value);
+
+    row.append(dot, name, score);
+    elements.resultsRows.append(row);
+  }
+
+  const canRematch = !solo && reason !== 'left';
+  elements.rematch.classList.toggle('hidden', !canRematch);
+  elements.rematch.disabled = false;
+  elements.rematch.textContent = 'Rematch';
+  elements.resultsHint.textContent = canRematch
+    ? 'Both players ready up to run it back.'
+    : reason === 'left'
+      ? 'Your rival disconnected. Head back to the menu to host a fresh room.'
+      : 'Invite a rival and run it back for a real battle.';
+
+  elements.results.classList.remove('hidden');
+  elements.countdown.classList.add('hidden');
+}
+
+function updateRematchState() {
+  const me = state.players.find((player) => player.id === state.youId);
+  const rival = state.players.find((player) => player.id !== state.youId);
+  elements.rematch.classList.toggle('hidden', !rival);
+  if (!rival) {
+    elements.rematch.disabled = true;
+    elements.resultsHint.textContent =
+      'Your rival disconnected. Head back to the menu to host a fresh room.';
+    return;
+  }
+  if (me?.ready) {
+    elements.rematch.disabled = true;
+    elements.resultsHint.textContent = 'Waiting for your rival to ready up…';
+  } else if (rival.ready) {
+    elements.rematch.disabled = false;
+    elements.resultsHint.textContent = 'Your rival is ready. Hit rematch to run it back.';
+  }
+}
+
+function closeResults() {
+  state.resultsOpen = false;
+  state.rematchAsked = false;
+  elements.results.classList.add('hidden');
+  elements.rematch.disabled = false;
+  elements.rematch.textContent = 'Rematch';
+}
+
+// ---------------------------------------------------------------------------
+// Toast
+// ---------------------------------------------------------------------------
+
+function toast(message) {
+  clearTimeout(toastTimer);
+  elements.toast.textContent = message;
+  elements.toast.classList.remove('hidden');
+  toastTimer = setTimeout(() => elements.toast.classList.add('hidden'), 2600);
+}
+
+// ---------------------------------------------------------------------------
+// Actions
+// ---------------------------------------------------------------------------
+
+async function copyInvite() {
+  if (!state.code) return;
+  const link = `${location.origin}/?room=${state.code}`;
+  try {
+    await navigator.clipboard.writeText(link);
+    toast('Invite link copied — send it to your rival.');
+  } catch {
+    toast(`Share this room code: ${state.code}`);
+  }
+}
+
+function toggleReady() {
+  const me = state.players.find((player) => player.id === state.youId);
+  if (!me || !state.net) return;
+  state.net.send({ t: 'ready', ready: !me.ready });
+  elements.ready.disabled = true;
+}
+
+function startBattle() {
+  if (!state.net) return;
+  state.net.send({ t: 'start' });
+}
+
+function requestRematch() {
+  if (!state.net || state.rematchAsked) return;
+  state.rematchAsked = true;
+  state.net.send({ t: 'ready', ready: true });
+  elements.rematch.disabled = true;
+  elements.rematch.textContent = 'Ready — waiting…';
+  elements.resultsHint.textContent = 'Waiting for your rival to ready up…';
+}
+
+// ---------------------------------------------------------------------------
+// Wiring
+// ---------------------------------------------------------------------------
+
+elements.tabHost.addEventListener('click', () => setTab('host'));
+elements.tabJoin.addEventListener('click', () => setTab('join'));
+elements.create.addEventListener('click', () => enterRoom('create'));
+elements.join.addEventListener('click', () => enterRoom('join'));
+elements.solo.addEventListener('click', () => enterRoom('create', { solo: true }));
+elements.name.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    if (!elements.panelJoin.classList.contains('hidden')) enterRoom('join');
+    else enterRoom('create');
+  }
+});
+elements.code.addEventListener('input', () => {
+  elements.code.value = elements.code.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+  showHomeError('');
+});
+elements.code.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    enterRoom('join');
+  }
+});
+
+elements.copy.addEventListener('click', copyInvite);
+elements.ready.addEventListener('click', toggleReady);
+elements.start.addEventListener('click', startBattle);
+elements.leave.addEventListener('click', goHome);
+elements.leaveMatch.addEventListener('click', goHome);
+elements.rematch.addEventListener('click', requestRematch);
+elements.exit.addEventListener('click', goHome);
+
+elements.help.addEventListener('click', () => {
+  if (typeof elements.helpDialog.showModal === 'function') elements.helpDialog.showModal();
+  else elements.helpDialog.setAttribute('open', '');
+});
+elements.helpDialog.addEventListener('click', (event) => {
+  if (event.target === elements.helpDialog) elements.helpDialog.close();
+});
+
+window.addEventListener('pagehide', () => {
+  if (state.net) state.net.send({ t: 'leave' });
+});
+
+// Boot
+try {
+  const savedName = localStorage.getItem(NAME_KEY);
+  if (savedName) elements.name.value = savedName.slice(0, 14);
+} catch {
+  // ignore
+}
+
+const params = new URLSearchParams(location.search);
+const invite = (params.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+if (invite) {
+  setTab('join');
+  elements.code.value = invite;
+  elements.roomCode.textContent = invite;
+  if (!elements.name.value) elements.name.focus();
+}
+
+showHome();

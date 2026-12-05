@@ -1,0 +1,17 @@
+{
+  "name": "coin-battle",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Coin Clash: a two-player, browser-based coin battle platformer with online rooms.",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
