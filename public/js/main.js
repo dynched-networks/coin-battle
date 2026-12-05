@@ -3,6 +3,7 @@
  */
 
 import { MATCH_SECONDS, buildLevel } from '../shared/level.js';
+import { APP_VERSION } from '../shared/version.js';
 import { Game } from './game.js';
 import { Net } from './net.js';
 
@@ -745,6 +746,10 @@ window.addEventListener('pagehide', () => {
 });
 
 // Boot
+for (const label of document.querySelectorAll('[data-app-version]')) {
+  label.textContent = `v${APP_VERSION}`;
+}
+
 try {
   const savedName = localStorage.getItem(NAME_KEY);
   if (savedName) elements.name.value = savedName.slice(0, 14);

@@ -16,6 +16,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { WebSocketServer } from 'ws';
+import { APP_VERSION } from './shared/version.js';
 import {
   BLOCK_COOLDOWN_MS,
   BLOCK_REWARD,
@@ -85,7 +86,9 @@ const server = http.createServer(async (req, res) => {
 
   if (pathname === '/healthz') {
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-    res.end(JSON.stringify({ ok: true, rooms: rooms.size, players: playerCount() }));
+    res.end(
+      JSON.stringify({ ok: true, version: APP_VERSION, rooms: rooms.size, players: playerCount() })
+    );
     return;
   }
 
@@ -627,7 +630,7 @@ const ticker = setInterval(() => {
 }, 100);
 
 server.listen(PORT, HOST, () => {
-  console.log(`Coin Clash server listening on http://${HOST}:${PORT}`);
+  console.log(`Coin Clash v${APP_VERSION} listening on http://${HOST}:${PORT}`);
 });
 
 function shutdown() {

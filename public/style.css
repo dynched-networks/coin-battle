@@ -128,6 +128,20 @@ body::after {
   display: block;
 }
 
+.brand-version {
+  margin-left: 2px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 207, 77, 0.28);
+  background: rgba(255, 207, 77, 0.1);
+  color: var(--gold-soft);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  line-height: 1.4;
+}
+
 .top-actions {
   display: flex;
   align-items: center;
