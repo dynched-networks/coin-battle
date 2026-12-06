@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Coin Clash — two-player coin battle</title>
+    <title>Clanker Coin — two-player coin battle</title>
     <meta
       name="description"
       content="A two-player coin battle platformer in the browser. Host a room, pick a course, share the code, and race a friend for the biggest pile of gold."
@@ -18,7 +18,7 @@
       <header class="topbar">
         <a class="brand" href="/">
           <span class="brand-mark" aria-hidden="true"><i></i></span>
-          <span class="brand-name">Coin Clash</span>
+          <span class="brand-name">Clanker Coin</span>
           <span class="brand-version" data-app-version></span>
         </a>
         <div class="top-actions">
@@ -44,15 +44,15 @@
             <div class="hero-copy">
               <p class="eyebrow"><span class="spark"></span> Two players · two courses · two minutes</p>
               <h1>Grab the gold.<br /><em>Beat your rival.</em></h1>
-              <p class="lede">
-                A browser coin battle for two people, anywhere. Host a room, pick a course, and scramble
-                across Golden Gulch or ride the Thrilling Spine for the bigger pile before the clock runs out.
+                              <p class="lede">
+                A browser coin battle for two people, anywhere. Host a room, pick a course, and race
+                across Golden Gulch or the wavy Thrilling Spine to hit the coin goal first.
               </p>
 
               <ol class="facts">
                 <li><span class="fact-num">1</span><div><strong>Host a battle</strong><p>You get a 4-letter code and an invite link.</p></div></li>
                 <li><span class="fact-num">2</span><div><strong>Ready up</strong><p>Both players hit ready, the host starts the round.</p></div></li>
-                <li><span class="fact-num">3</span><div><strong>Collect the most</strong><p>Coins respawn. Blocks, critters and moving rides are part of the race.</p></div></li>
+                <li><span class="fact-num">3</span><div><strong>Hit the goal</strong><p>First to the course target wins. Coins respawn; flyers and rides change the route.</p></div></li>
               </ol>
 
               <div class="control-strip" aria-label="Controls">
@@ -88,7 +88,7 @@
                       <span class="level-choice-icon" aria-hidden="true">1</span>
                       <span class="level-choice-copy">
                         <strong>Golden Gulch</strong>
-                        <small>Mirrored meadow run</small>
+                        <small>Mirrored meadow · first to 60</small>
                       </span>
                     </label>
                     <label class="level-choice">
@@ -96,7 +96,7 @@
                       <span class="level-choice-icon mine" aria-hidden="true">2</span>
                       <span class="level-choice-copy">
                         <strong>Thrilling Spine</strong>
-                        <small>Runaway mine coaster</small>
+                        <small>Long wavy coaster · first to 100</small>
                       </span>
                     </label>
                   </div>
@@ -143,6 +143,7 @@
               <div class="hud-clock">
                 <span class="hud-time" id="hud-time">2:00</span>
                 <span class="clock-track"><i id="clock-fill"></i></span>
+                <span class="hud-goal" id="hud-goal">First to 60</span>
               </div>
               <div class="hud-player right" id="hud-right">
                 <span class="hud-dot"></span>
@@ -152,6 +153,7 @@
             </div>
 
             <div class="power-status hidden" id="power-status" aria-live="polite"></div>
+            <div class="respawn-status hidden" id="respawn-status" role="status" aria-live="polite"></div>
 
             <div class="countdown hidden" id="countdown" aria-hidden="true">
               <span id="countdown-number">3</span>
@@ -194,7 +196,7 @@
           </div>
 
           <div class="match-bar hidden" id="match-bar">
-            <p><span class="keyboard-hint"><span class="key">A</span><span class="key">D</span> move <span class="key wide">space</span> jump <span class="key">E</span> grab / throw</span><span class="touch-hint">Touch controls below</span><span class="dot-sep">·</span> Most coins when time runs out wins.</p>
+            <p><span class="keyboard-hint"><span class="key">A</span><span class="key">D</span> move <span class="key wide">space</span> jump <span class="key">E</span> grab / throw</span><span class="touch-hint">Touch controls below</span><span class="dot-sep">·</span> First to the goal wins.</p>
             <button class="link-btn subtle" id="btn-leave-match" type="button">Leave battle</button>
           </div>
 
@@ -243,8 +245,9 @@
         <div class="help-grid">
           <section>
             <h3>The battle</h3>
-            <p>Two players, two minutes, one course at a time. The player holding the most coins when the clock hits zero wins the round. The host picks the course before the room opens.</p>
+            <p>Two players, one course at a time. The first player to reach the course goal wins. The clock is the fallback if nobody reaches it in two minutes. The host picks the course before the room opens.</p>
             <p>Coins respawn around the course every few seconds. In Golden Gulch, gold <span class="inline-block">?</span> blocks pay out <strong>+3</strong> to each player on an 8-second cooldown, so they are worth circling back for. Six of them also hide a power-up.</p>
+            <p>Falling or getting hit by a flyer knocks you out for <strong>1.5 seconds</strong> before you respawn. A fall returns you to safe ground, or to the moving cart on Thrilling Spine.</p>
             <p>Bump a power-up block to pop the item out, then jump into it. <strong>Sprint</strong> is a speed burst, <strong>Shield</strong> absorbs one grump hit, and <strong>Double Jump</strong> adds an air jump. Power-ups return to their blocks 18 seconds after pickup; spring pads are always ready.</p>
             <p>Get close to your rival and press <strong>E</strong> (or the Grab button) to hoist them up. Press it again to throw them. A carried rival can be tossed into a pit or across the course.</p>
           </section>
@@ -263,7 +266,7 @@
           <section>
             <h3>Course notes</h3>
             <p><strong>Golden Gulch</strong> is six screens wide and mirrored, with brick shelves, pipe tops, spring pads, a high route and ten pits. Falling into a pit drops you back to the last safe ground, and grumps patrol the walkways: land on them to bounce, touch them and you will be stunned and drop your momentum.</p>
-            <p><strong>Thrilling Spine</strong> is a bottomless mine with one fast coaster. Both riders start on the cart. Jump the coin arcs as it reverses across the cavern, and use <strong>E</strong> to grab and throw your rival over the side. A fall puts you back on the cart, so the fight keeps moving.</p>
+            <p><strong>Thrilling Spine</strong> is a longer, bottomless mine with one fast coaster that rolls up and down a wavy rail. Both riders start on the cart. Jump the coin arcs as it reverses across the cavern, dodge the flying enemies that kill on contact, and use <strong>E</strong> to grab and throw your rival over the side.</p>
           </section>
           <section>
             <h3>Playing far apart</h3>

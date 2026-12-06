@@ -5,7 +5,7 @@
  * match starts and begins as soon as the context is running.
  */
 
-const STORAGE_KEY = 'coinclash.muted';
+const STORAGE_KEY = 'clankercoin.muted';
 const MUSIC_STEP_SECONDS = 0.22;
 
 // A small chiptune loop. Nulls leave rests in the pattern.

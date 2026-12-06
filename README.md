@@ -1,10 +1,9 @@
-# Coin Clash — Golden Gulch & Thrilling Spine
+# Clanker Coin — Golden Gulch & Thrilling Spine
 
 A two-player, browser-based coin battle inspired by the Coin Battle mode from
-*Super Mario Bros.*-style games. Two scrolling courses, two minutes, two people
-in different locations collecting coins against each other in real time. You can
-also grab your rival, carry them, and throw them across the course — or off a
-moving mine cart.
+*Super Mario Bros.*-style games. Two scrolling courses, two people in different
+locations, and a first-to-the-goal race. You can also grab your rival, carry
+them, and throw them across the course — or off a moving mine cart.
 
 No accounts, no downloads for players. Host a room, share a four-letter code (or
 the invite link), ready up, and play.
@@ -53,8 +52,8 @@ container; `compose.yaml` publishes it as `4567:3000`, so only the host side is
 stack. To use plain Docker instead:
 
 ```bash
-docker build -t coin-clash .
-docker run --rm -p 4567:3000 coin-clash
+docker build -t clanker-coin .
+docker run --rm -p 4567:3000 clanker-coin
 ```
 
 Put it behind HTTPS and the client automatically switches to `wss://`. Health
@@ -71,8 +70,9 @@ any live rooms.
 3. They open the link; the room code is filled in and a banner confirms the
    invitation. They add a name and click **Join battle**.
 4. Both players click **I'm ready**; the host clicks **Start battle**.
-5. Most coins when the clock hits zero wins. Get close and grab your rival to
-   throw them off their route. Ready up again for a rematch.
+5. First player to the course goal — 60 coins on Golden Gulch or 100 on
+   Thrilling Spine — wins. The two-minute clock is only the fallback. Get close
+   and grab your rival to throw them off their route. Ready up again for a rematch.
 
 **Practice solo** drops you into the course you picked on your own, useful for
 testing the controls and seeing each level.
@@ -121,7 +121,8 @@ your runner as the course scrolls.
   block, so a block is never "used up" for your rival. Thirty-four blocks sit
   across the course; six of them hide a power-up.
 - **Ten pit gaps** (five per side) drop you back to the last safe ground. Falling
-  costs time, not coins; look for the coin arcs over each pit.
+  costs time, not coins; look for the coin arcs over each pit. Any knockout,
+  including a fall or a flyer hit, waits **1.5 seconds** before respawning.
 - **Spring pads** launch you high enough to reach the upper shelves or clear a
   gap. They are solid, so hop onto one rather than running into its side.
 - **Power-ups** start hidden inside special `?` blocks and are mirrored for both
@@ -137,24 +138,29 @@ your runner as the course scrolls.
   reach and press Grab to hoist them overhead; press it again to throw in the
   direction you are facing. A carrier is slowed while holding a rival, and a
   carried rival is released automatically after five seconds.
+- **Goal:** first to 60 coins.
 
 ### Thrilling Spine
 
-A bottomless mine built around a single fast coaster. There is no floor: both
-players spawn on the cart, and the cart reverses back and forth across the
-cavern at about 410 pixels per second.
+A longer, bottomless mine — 480 tiles wide, twice Golden Gulch — built around a
+single fast coaster. There is no floor: both players spawn on the 416px-wide cart
+deck, and the cart reverses back and forth at about 430 pixels per second along a
+wavy rail that climbs and drops through the cavern.
 
 - **Coin arcs** hang above the rails in five-coin waves. Jump from the moving
   deck to sweep a whole arc, then land back before the cart carries on without
   you.
+- **Flying enemies** patrol above the track and kill on contact. Time your jumps
+  around them; a hit knocks you out for **1.5 seconds** and the cart keeps moving.
 - **Falling off** does not end the round or cost coins. You drop back onto the
-  cart a moment later, which keeps the duel moving but gives your rival a free
+  cart after 1.5 seconds, which keeps the duel moving but gives your rival a free
   run at the next arc.
-- **Throw your rival over the side.** Grab them on the cart (they spawn within
-  grabbing distance if both players step together) and throw in the direction
-  you are facing. The same five-second carry timeout applies.
-- **No blocks, grumps, springs or power-ups** on this course — the ride and the
-  throws are the whole fight.
+- **Throw your rival over the side.** Grab them on the cart (they spawn at
+  opposite ends, so step together) and throw in the direction you are facing. The
+  same five-second carry timeout applies.
+- **No blocks, grumps, springs or power-ups** on this course — the ride, the
+  flyers and the throws are the whole fight.
+- **Goal:** first to 100 coins.
 
 ## How it works
 
@@ -174,9 +180,9 @@ public/js/net.js     Tiny WebSocket client
 - **Movement is local.** Each browser simulates its own runner at a fixed 60 Hz,
   so controls respond immediately regardless of distance.
 - **The server is the referee.** Coins, coin-block cooldowns, scores, grab/throw
-  state and the match clock live in the room on the server. A pickup is predicted
-  locally for responsiveness, then confirmed or denied by the server. The score
-  can only come from the server.
+  state, the goal target, death timers and the match clock live in the room on
+  the server. A pickup is predicted locally for responsiveness, then confirmed
+  or denied by the server. The score can only come from the server.
 - **Positions** are sent at 25 Hz; the opponent is interpolated and drawn with
   their name tag.
 - **Rooms** are in memory: two players, a four-letter code, deleted when everyone
@@ -185,6 +191,7 @@ public/js/net.js     Tiny WebSocket client
 ## Known limits (on purpose, for this first build)
 
 - Two players only, two levels, no accounts or persistent stats.
+- The two-minute clock remains as a fallback if neither player reaches the goal.
 - No reconnection: if the connection drops mid-match, the round ends and you
   return to the menu.
 - If a player leaves mid-match, the other player gets the results screen with the

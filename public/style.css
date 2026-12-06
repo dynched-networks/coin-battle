@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Coin Clash — Golden Gulch & Thrilling Spine
+   Clanker Coin — Golden Gulch & Thrilling Spine
    ========================================================================== */
 
 :root {
@@ -1037,6 +1037,35 @@ input:focus {
   transition: width 0.2s linear;
 }
 
+.hud-goal {
+  color: var(--gold-soft);
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.respawn-status {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  z-index: 4;
+  transform: translateX(-50%);
+  padding: 7px 13px;
+  border: 1px solid rgba(255, 155, 143, 0.55);
+  border-radius: 999px;
+  background: rgba(28, 8, 13, 0.86);
+  box-shadow: 0 10px 26px -14px rgba(0, 0, 0, 0.95);
+  color: #ffc3bb;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 .power-status {
   position: absolute;
   top: 62px;
@@ -1837,9 +1866,19 @@ body.touch-mode.touch-active .footer {
     font-size: 16px;
   }
 
+  .hud-goal {
+    font-size: 8px;
+  }
+
   .clock-track {
     width: 74px;
     height: 4px;
+  }
+
+  .respawn-status {
+    bottom: 10px;
+    padding: 6px 10px;
+    font-size: 9.5px;
   }
 
   .room-panel {

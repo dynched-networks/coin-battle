@@ -10,8 +10,8 @@ import { Input } from './input.js';
 import { Net } from './net.js';
 
 const $ = (id) => document.getElementById(id);
-const NAME_KEY = 'coinclash.name';
-const LEVEL_KEY = 'coinclash.level';
+const NAME_KEY = 'clankercoin.name';
+const LEVEL_KEY = 'clankercoin.level';
 
 const elements = {
   viewHome: $('view-home'),
@@ -63,9 +63,11 @@ const elements = {
   hudRightName: $('hud-right-name'),
   hudRightScore: $('hud-right-score'),
   hudTime: $('hud-time'),
+  hudGoal: $('hud-goal'),
   hudClock: document.querySelector('.hud-clock'),
   clockFill: $('clock-fill'),
   powerStatus: $('power-status'),
+  respawnStatus: $('respawn-status'),
 
   countdown: $('countdown'),
   countdownNumber: $('countdown-number'),
@@ -117,6 +119,8 @@ const hudCache = {
   leftLeader: null,
   rightLeader: null,
   time: '',
+  goal: null,
+  respawn: '',
   low: null,
   countdown: -1,
   go: false,
@@ -181,7 +185,9 @@ function setLevelSelection(levelId) {
 function updateRoomLevel() {
   const meta = LEVELS[state.levelId] || LEVELS[DEFAULT_LEVEL_ID];
   if (elements.roomLevelName) elements.roomLevelName.textContent = meta.name;
-  if (elements.roomLevelNote) elements.roomLevelNote.textContent = meta.short;
+  if (elements.roomLevelNote) {
+    elements.roomLevelNote.textContent = `${meta.short} · first to ${meta.goalScore}`;
+  }
 }
 
 function ensureGame(levelId = state.levelId) {
@@ -209,6 +215,7 @@ function showHome() {
   elements.countdown.classList.add('hidden');
   document.body.classList.remove('touch-active');
   clearPowerHud();
+  elements.respawnStatus?.classList.add('hidden');
   audio.stopMusic();
   closeResults();
   clearTimeout(closeTimer);
@@ -240,6 +247,7 @@ function showLobby() {
   elements.results.classList.add('hidden');
   document.body.classList.remove('touch-active');
   clearPowerHud();
+  elements.respawnStatus?.classList.add('hidden');
   audio.stopMusic();
 }
 
@@ -637,6 +645,18 @@ function renderHud(hud) {
     elements.hudClock?.classList.toggle('low', low);
   }
   elements.clockFill.style.width = `${Math.max(0, Math.min(1, hud.timeLeft / MATCH_SECONDS)) * 100}%`;
+  const goal = Number(hud.goalScore) || 0;
+  if (goal && hudCache.goal !== goal) {
+    hudCache.goal = goal;
+    elements.hudGoal.textContent = `First to ${goal}`;
+  }
+  const respawnIn = Math.max(0, Number(hud.respawnIn) || 0);
+  const respawnText = respawnIn > 0 ? `Respawning in ${(respawnIn / 1000).toFixed(1)}s` : '';
+  if (respawnText !== hudCache.respawn) {
+    hudCache.respawn = respawnText;
+    elements.respawnStatus.textContent = respawnText;
+    elements.respawnStatus.classList.toggle('hidden', !respawnText);
+  }
   updatePowerHud(hud.powers || []);
 
   if (hud.mode === 'countdown' && hud.countdown > 0) {
@@ -728,9 +748,10 @@ function showResults(msg) {
   audio.stopMusic();
   audio.sfx(iWon ? 'win' : 'lose');
 
-  elements.resultsKicker.textContent = reason === 'left' ? 'Rival left' : 'Time!';
+  elements.resultsKicker.textContent =
+    reason === 'left' ? 'Rival left' : reason === 'goal' ? 'Goal reached' : 'Time!';
   if (reason === 'left') elements.resultsTitle.textContent = 'Rival bailed';
-  else if (solo) elements.resultsTitle.textContent = 'Round complete';
+  else if (solo) elements.resultsTitle.textContent = reason === 'goal' ? 'Goal reached' : 'Round complete';
   else if (allTied) elements.resultsTitle.textContent = 'Dead heat!';
   else if (iWon) elements.resultsTitle.textContent = 'You win!';
   else elements.resultsTitle.textContent = 'Rival takes it';
@@ -885,8 +906,8 @@ async function shareInvite() {
   if (typeof navigator.share === 'function') {
     try {
       await navigator.share({
-        title: 'Coin Clash',
-        text: `Join my Coin Clash room ${state.code}`,
+        title: 'Clanker Coin',
+        text: `Join my Clanker Coin room ${state.code}`,
         url: inviteUrl(),
       });
       return;

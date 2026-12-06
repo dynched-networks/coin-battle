@@ -1,8 +1,8 @@
 {
-  "name": "coin-battle",
-  "version": "0.1.7",
+  "name": "clanker-coin",
+  "version": "0.1.8",
   "private": true,
-  "description": "Coin Clash: a two-player, browser-based coin battle platformer with online rooms.",
+  "description": "Clanker Coin: a two-player, browser-based coin battle platformer with online rooms.",
   "type": "module",
   "scripts": {
     "start": "node server.js",

@@ -14,10 +14,12 @@ import {
   MATCH_SECONDS,
   PLAYER,
   POWER_TYPES,
+  RESPAWN_DELAY_MS,
   SPAWNS,
   TILE,
   VIEW_WIDTH,
   WIDTH,
+  coasterDeckY,
   isSolidAt,
 } from '../shared/level.js';
 import { Renderer } from './render.js';
@@ -62,6 +64,9 @@ export class Game {
     this.alive = true;
     this.raf = 0;
     this.coaster = null;
+    this.width = level.width ?? WIDTH;
+    this.goalScore = level.goalScore || 0;
+    this.hazards = [];
 
     this.players = new Map();
     this.youId = null;
@@ -124,7 +129,17 @@ export class Game {
       this.level.springs.map((spring) => [spring.id, { ...spring, pressedAt: 0 }])
     );
     this.resetEnemies();
+    this.resetHazards();
     this.resetCoaster();
+  }
+
+  resetHazards() {
+    this.hazards = (this.level.hazards || []).map((hazard, index) => ({
+      ...hazard,
+      x: hazard.baseX,
+      y: hazard.baseY,
+      phase: hazard.phase ?? index * 1.73,
+    }));
   }
 
   spawnPoint(slot) {
@@ -137,9 +152,11 @@ export class Game {
       this.coaster = null;
       return;
     }
+    const x = this.level.coaster.x ?? this.level.coaster.minX;
     this.coaster = {
       ...this.level.coaster,
-      x: this.level.coaster.x ?? this.level.coaster.minX,
+      x,
+      y: coasterDeckY(this.level.coaster, x),
       dir: 1,
     };
   }
@@ -156,19 +173,27 @@ export class Game {
         ? phase * coaster.speed
         : span - (phase - oneWay) * coaster.speed;
     const nextX = coaster.minX + travel;
+    const nextY = coasterDeckY(coaster, nextX);
     const dx = nextX - coaster.x;
+    const dy = nextY - coaster.y;
     coaster.x = nextX;
+    coaster.y = nextY;
     coaster.dir = phase <= oneWay ? 1 : -1;
 
     const local = this.localPlayer();
+    if (local && !local.heldBy && local.dead) return;
     if (local && !local.heldBy && !local.grounded && local.coasterAir) {
-      // A rider who jumped keeps the cart's forward motion until they land,
-      // otherwise the 410 px/s cart immediately slides out from under them.
+      // A rider who jumped keeps the cart's motion until they land, otherwise
+      // the fast cart slides out from under them.
       local.x += dx;
+      local.y += dy;
       local.targetX = local.x;
+      local.targetY = local.y;
     } else if (local?.onPlatform && local.grounded) {
       local.x += dx;
+      local.y = nextY - local.h;
       local.targetX = local.x;
+      local.targetY = local.y;
       if (!this.overlapsCoaster(local)) {
         local.grounded = false;
         local.onPlatform = false;
@@ -254,6 +279,11 @@ export class Game {
           heldBy: null,
           onPlatform: false,
           coasterAir: false,
+          dead: false,
+          respawnAt: 0,
+          deathX: spawn.x,
+          deathY: spawn.y,
+          deathCause: '',
         };
         this.players.set(info.id, player);
       } else {
@@ -275,7 +305,14 @@ export class Game {
   cameraTarget() {
     const player = this.localPlayer();
     if (!player) return 0;
-    return clamp(player.x + player.w / 2 - VIEW_WIDTH / 2, 0, WIDTH - VIEW_WIDTH);
+    if (player.dead && this.coaster) {
+      return clamp(
+        this.coaster.x + this.coaster.w / 2 - VIEW_WIDTH / 2,
+        0,
+        this.width - VIEW_WIDTH
+      );
+    }
+    return clamp(player.x + player.w / 2 - VIEW_WIDTH / 2, 0, this.width - VIEW_WIDTH);
   }
 
   snapCamera() {
@@ -300,6 +337,7 @@ export class Game {
     this.startLocal = now + (msg.startAt - msg.serverNow);
     this.endLocal = now + (msg.endsAt - msg.serverNow);
     this.mode = 'countdown';
+    this.goalScore = Number(msg.goalScore) || this.level.goalScore || 0;
     this.scores = Object.fromEntries((msg.players || []).map((p) => [p.id, 0]));
     this.setPlayers(msg.players || [], this.youId);
     this.timeLeft = Math.max(0, (this.endLocal - now) / 1000);
@@ -317,6 +355,7 @@ export class Game {
     }
     for (const spring of this.springs.values()) spring.pressedAt = 0;
     this.resetEnemies();
+    this.resetHazards();
     this.resetCoaster();
     for (const player of this.players.values()) {
       this.resetPlayer(player);
@@ -354,20 +393,66 @@ export class Game {
     player.heldBy = null;
     player.onPlatform = false;
     player.coasterAir = false;
+    player.dead = false;
+    player.respawnAt = 0;
+    player.deathX = spawn.x;
+    player.deathY = spawn.y;
+    player.deathCause = '';
     if (player.id === this.youId) this.snapCamera();
   }
 
-  fallRespawn(player) {
+  killPlayer(player, cause = 'fall') {
+    if (player.dead) return;
+    const now = performance.now();
+    if (cause === 'hazard' && now < player.invulnUntil) return;
+    if (cause === 'hazard' && (player.heldBy || player.carryingId)) return;
+    if (player.carryingId) {
+      const held = this.players.get(player.carryingId);
+      if (held) held.heldBy = null;
+    }
+    if (player.heldBy) {
+      const carrier = this.players.get(player.heldBy);
+      if (carrier) carrier.carryingId = null;
+    }
+    player.dead = true;
+    player.respawnAt = now + RESPAWN_DELAY_MS;
+    player.deathX = player.x + player.w / 2;
+    player.deathY = Math.min(HEIGHT - 54, Math.max(24, player.y));
+    player.deathCause = cause;
+    player.vx = 0;
+    player.vy = 0;
+    player.grounded = false;
+    player.onPlatform = false;
+    player.coasterAir = false;
+    player.jumping = false;
+    player.stunUntil = 0;
+    player.stunMs = 0;
+    player.carryingId = null;
+    player.heldBy = null;
+    if (player.id === this.youId) this.input.clear();
+    this.burst(player.deathX, player.deathY + 20, '#ff8b95', 16, 210);
+    this.popup(player.deathX, player.deathY - 8, cause === 'hazard' ? 'flyer KO!' : 'down!', '#ff9d9d');
+    this.shake = Math.max(this.shake, 6);
+    this.callbacks.onSound?.('hurt');
+  }
+
+  finishRespawn(player) {
     const spawn = this.spawnPoint(player.slot);
     let x = Number.isFinite(player.safeX) ? player.safeX : spawn.x;
     let y = Number.isFinite(player.safeY) ? player.safeY : spawn.y;
     if (this.coaster) {
       const coaster = this.coaster;
-      const offset = player.slot === 0 ? -38 : 38;
-      x = clamp(coaster.x + coaster.w / 2 - player.w / 2 + offset, coaster.x + 8, coaster.x + coaster.w - player.w - 8);
+      const offset = player.slot === 0 ? -54 : 54;
+      x = clamp(
+        coaster.x + coaster.w / 2 - player.w / 2 + offset,
+        coaster.x + 8,
+        coaster.x + coaster.w - player.w - 8
+      );
       y = coaster.y - player.h - 6;
     }
     const now = performance.now();
+    player.dead = false;
+    player.respawnAt = 0;
     player.onPlatform = false;
     player.coasterAir = false;
     player.x = x;
@@ -387,11 +472,12 @@ export class Game {
     this.burst(x + player.w / 2, y + player.h / 2, '#a9e7ff', 12, 150);
     this.popup(x + player.w / 2, y - 10, 'back!', '#bfe9ff');
     this.shake = Math.max(this.shake, 5);
-    this.snapCamera();
+    if (player.id === this.youId) this.snapCamera();
   }
 
   resetToLobby() {
     this.mode = 'lobby';
+    this.goalScore = this.level.goalScore || 0;
     this.scores = {};
     this.timeLeft = MATCH_SECONDS;
     this.startLocal = 0;
@@ -408,6 +494,7 @@ export class Game {
     }
     for (const spring of this.springs.values()) spring.pressedAt = 0;
     this.resetEnemies();
+    this.resetHazards();
     this.resetCoaster();
     for (const player of this.players.values()) this.resetPlayer(player);
     this.particles.length = 0;
@@ -425,6 +512,8 @@ export class Game {
     player.peerFx = msg.face === -1 ? -1 : 1;
     player.peerAnim = ['idle', 'run', 'jump', 'stun'].includes(msg.anim) ? msg.anim : 'idle';
     player.stunMs = Math.max(0, Number(msg.stun) || 0);
+    player.dead = Boolean(msg.dead);
+    if (!player.dead) player.respawnAt = 0;
     if (Math.abs(player.targetX - player.x) > 240 || Math.abs(player.targetY - player.y) > 180) {
       player.x = player.targetX;
       player.y = player.targetY;
@@ -539,7 +628,7 @@ export class Game {
   applyGrab(msg) {
     const carrier = this.players.get(msg.by);
     const target = this.players.get(msg.target);
-    if (!carrier || !target) return;
+    if (!carrier || !target || carrier.dead || target.dead) return;
 
     carrier.carryingId = target.id;
     target.heldBy = carrier.id;
@@ -560,7 +649,7 @@ export class Game {
   applyThrown(msg) {
     const carrier = this.players.get(msg.by);
     const target = this.players.get(msg.target);
-    if (!carrier || !target) return;
+    if (!carrier || !target || target.dead) return;
 
     carrier.carryingId = null;
     target.heldBy = null;
@@ -624,6 +713,11 @@ export class Game {
     this.callbacks.onHud?.({
       mode: this.mode,
       timeLeft: this.timeLeft,
+      goalScore: this.goalScore,
+      respawnIn: (() => {
+        const local = this.localPlayer();
+        return local?.dead ? Math.max(0, local.respawnAt - performance.now()) : 0;
+      })(),
       countdown:
         this.mode === 'countdown'
           ? clamp(Math.ceil((this.startLocal - performance.now()) / 1000), 1, 3)
@@ -677,6 +771,10 @@ export class Game {
     }
 
     for (const player of this.players.values()) {
+      if (player.id === this.youId && player.dead && player.respawnAt && now >= player.respawnAt) {
+        this.finishRespawn(player);
+      }
+      if (player.dead) continue;
       if (player.id === this.youId) {
         player.stunMs = Math.max(0, player.stunUntil - now);
       } else {
@@ -690,6 +788,7 @@ export class Game {
     }
 
     this.updateCoaster();
+    this.updateHazards(now);
     this.updateRemote(dt);
     this.updateCarry();
     this.updateEnemies(dt);
@@ -697,7 +796,8 @@ export class Game {
     this.shake = Math.max(0, this.shake - dt * 18);
 
     if (this.mode === 'playing') {
-      if (this.localPlayer()?.heldBy) {
+      const local = this.localPlayer();
+      if (local?.heldBy || local?.dead) {
         this.acc = 0;
       } else {
         this.acc += dt;
@@ -788,7 +888,7 @@ export class Game {
 
   step(dt) {
     const player = this.localPlayer();
-    if (!player) return;
+    if (!player || player.dead) return;
     const now = performance.now();
     const stunned = now < player.stunUntil;
     const direction = stunned ? 0 : (this.input.right ? 1 : 0) - (this.input.left ? 1 : 0);
@@ -888,7 +988,7 @@ export class Game {
     }
 
     if (player.y > HEIGHT + 90) {
-      this.fallRespawn(player);
+      this.killPlayer(player, 'fall');
       return;
     }
     if (player.grounded && !player.onPlatform) {
@@ -923,7 +1023,7 @@ export class Game {
 
   moveX(player, dx) {
     if (dx === 0) {
-      player.x = clamp(player.x, 0, WIDTH - player.w);
+      player.x = clamp(player.x, 0, this.width - player.w);
       return;
     }
     player.x += dx;
@@ -959,8 +1059,8 @@ export class Game {
       player.x = 0;
       player.vx = 0;
     }
-    if (player.x + player.w > WIDTH) {
-      player.x = WIDTH - player.w;
+    if (player.x + player.w > this.width) {
+      player.x = this.width - player.w;
       player.vx = 0;
     }
   }
@@ -1141,7 +1241,32 @@ export class Game {
       face: player.face,
       anim,
       stun: Math.round(player.stunMs),
+      dead: player.dead,
     });
+  }
+
+  updateHazards(now) {
+    if (!this.hazards.length || this.mode !== 'playing') return;
+    const player = this.localPlayer();
+    const elapsed = Math.max(0, (now - this.startLocal) / 1000);
+    for (const hazard of this.hazards) {
+      hazard.x = hazard.baseX + Math.sin(elapsed * hazard.speed + hazard.phase) * hazard.rangeX;
+      hazard.y =
+        hazard.baseY +
+        Math.sin(elapsed * hazard.speed * 1.6 + hazard.phase * 1.3) * hazard.rangeY;
+    }
+    if (!player || player.dead || player.heldBy || now < player.invulnUntil) return;
+    for (const hazard of this.hazards) {
+      if (
+        player.x < hazard.x + hazard.w &&
+        player.x + player.w > hazard.x &&
+        player.y < hazard.y + hazard.h &&
+        player.y + player.h > hazard.y
+      ) {
+        this.killPlayer(player, 'hazard');
+        return;
+      }
+    }
   }
 
   // -------------------------------------------------------------------------

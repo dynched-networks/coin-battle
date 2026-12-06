@@ -1,5 +1,5 @@
 /**
- * Coin Clash server.
+ * Clanker Coin server.
  *
  * - Serves the static browser build from ./public and ./shared
  * - Hosts two-player rooms over WebSocket
@@ -29,6 +29,7 @@ import {
   PLAYER,
   POWER_RESPAWN_MS,
   POWER_TYPES,
+  RESPAWN_DELAY_MS,
   WIDTH,
   HEIGHT,
   buildLevel,
@@ -196,6 +197,7 @@ function playerList(room) {
       color: COLORS[p.slot] || COLORS[0],
       ready: p.ready,
       score: p.score,
+      dead: p.dead,
     }));
 }
 
@@ -231,6 +233,8 @@ function startMatch(room) {
     player.face = 1;
     player.carrying = null;
     player.carriedBy = null;
+    player.dead = false;
+    player.deadUntil = 0;
   }
   broadcast(room, {
     t: 'begin',
@@ -239,6 +243,7 @@ function startMatch(room) {
     serverNow: now,
     players: playerList(room),
     levelId: room.levelId,
+    goalScore: room.level.goalScore,
     coins: room.level.coins.map((c) => c.id),
   });
 }
@@ -342,6 +347,8 @@ function handleJoin(ws, msg) {
     face: 1,
     carrying: null,
     carriedBy: null,
+    dead: false,
+    deadUntil: 0,
     lastRelayAt: 0,
     ws,
   };
@@ -395,13 +402,26 @@ function handlePosition(room, player, msg) {
   const x = Number(msg.x);
   const y = Number(msg.y);
   if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+  const width = room.level.width ?? WIDTH;
   const pos = {
-    x: Math.max(-40, Math.min(WIDTH + 40, x)),
+    x: Math.max(-40, Math.min(width + 40, x)),
     y: Math.max(-80, Math.min(HEIGHT + 80, y)),
   };
   player.pos = pos;
   player.face = msg.face === -1 ? -1 : 1;
   const now = Date.now();
+  const dead = Boolean(msg.dead);
+  if (dead && !player.dead) {
+    player.dead = true;
+    player.deadUntil = now + RESPAWN_DELAY_MS;
+    if (player.carrying) releaseCarried(room, player, 'timeout');
+    if (player.carriedBy) {
+      const carrier = room.players.get(player.carriedBy);
+      if (carrier) releaseCarried(room, carrier, 'timeout');
+    }
+  } else if (!dead && now >= player.deadUntil) {
+    player.dead = false;
+  }
   if (now - player.lastRelayAt < 30) return;
   player.lastRelayAt = now;
   relayToOthers(room, player.id, {
@@ -414,6 +434,7 @@ function handlePosition(room, player, msg) {
     face: msg.face === -1 ? -1 : 1,
     anim: ['idle', 'run', 'jump', 'stun'].includes(msg.anim) ? msg.anim : 'idle',
     stun: clampNumber(msg.stun, 0, 2000, 0),
+    dead: player.dead,
     serverNow: now,
   });
 }
@@ -422,6 +443,11 @@ function clampNumber(value, min, max, fallback) {
   const n = Number(value);
   if (!Number.isFinite(n)) return fallback;
   return Math.max(min, Math.min(max, n));
+}
+
+function goalReached(room) {
+  const goal = room.level.goalScore || 0;
+  return goal > 0 && [...room.players.values()].some((player) => player.score >= goal);
 }
 
 function distanceToPlayer(player, entity) {
@@ -436,6 +462,7 @@ function distanceToPlayer(player, entity) {
 function handlePick(room, player, msg) {
   if (room.phase !== 'playing') return;
   const now = Date.now();
+  if (player.dead || now < player.deadUntil) return;
   const kind = ['block', 'coin', 'power'].includes(msg.kind) ? msg.kind : null;
   const id = String(msg.id || '');
   if (!kind) return;
@@ -487,6 +514,7 @@ function handlePick(room, player, msg) {
       respawnAt: now + COIN_RESPAWN_MS,
       serverNow: now,
     });
+    if (goalReached(room)) endMatch(room, 'goal');
     return;
   }
 
@@ -526,6 +554,7 @@ function handlePick(room, player, msg) {
     ...(released ? { power: released } : {}),
     serverNow: now,
   });
+  if (goalReached(room)) endMatch(room, 'goal');
 }
 
 function releaseCarried(room, carrier, reason) {
@@ -548,14 +577,15 @@ function releaseCarried(room, carrier, reason) {
 }
 
 function handleGrab(room, player) {
-  if (room.phase !== 'playing' || player.carriedBy) return;
+  if (room.phase !== 'playing' || player.carriedBy || player.dead) return;
+  if (player.deadUntil && Date.now() < player.deadUntil) return;
   if (player.carrying) {
     releaseCarried(room, player, 'throw');
     return;
   }
 
   const target = [...room.players.values()].find((p) => p.id !== player.id);
-  if (!target || target.carrying || target.carriedBy) return;
+  if (!target || target.carrying || target.carriedBy || target.dead) return;
   if (!player.pos || !target.pos) return;
 
   const targetCenter = {
@@ -779,7 +809,7 @@ const ticker = setInterval(() => {
 server.listen(PORT, HOST, () => {
   const address = server.address();
   const boundPort = address && typeof address === 'object' ? address.port : PORT;
-  console.log(`Coin Clash v${APP_VERSION} listening on http://${HOST}:${boundPort}`);
+  console.log(`Clanker Coin v${APP_VERSION} listening on http://${HOST}:${boundPort}`);
 });
 
 function shutdown() {

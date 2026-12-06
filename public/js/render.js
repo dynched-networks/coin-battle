@@ -12,6 +12,7 @@ import {
   VIEW_WIDTH,
   POWER_TYPES,
   GRAB_RADIUS,
+  coasterDeckY,
 } from '../shared/level.js';
 
 const TAU = Math.PI * 2;
@@ -80,6 +81,7 @@ export class Renderer {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.level = level;
+    this.width = level.width ?? WIDTH;
     this.scale = 1;
     this.backdrop = this.buildBackdrop();
     this.resize = this.resize.bind(this);
@@ -210,8 +212,9 @@ export class Renderer {
   }
 
   buildMineBackdrop() {
+    const width = this.width;
     const canvas = document.createElement('canvas');
-    canvas.width = WIDTH;
+    canvas.width = width;
     canvas.height = HEIGHT;
     const g = canvas.getContext('2d');
 
@@ -222,10 +225,10 @@ export class Renderer {
     cave.addColorStop(0.82, '#2a1725');
     cave.addColorStop(1, '#100b12');
     g.fillStyle = cave;
-    g.fillRect(0, 0, WIDTH, HEIGHT);
+    g.fillRect(0, 0, width, HEIGHT);
 
     // Warm pockets of lantern light keep the long cavern from going flat.
-    for (let x = 180; x < WIDTH; x += 540) {
+    for (let x = 180; x < width; x += 540) {
       const glow = g.createRadialGradient(x, 300, 20, x, 300, 220);
       glow.addColorStop(0, 'rgba(255, 155, 92, 0.16)');
       glow.addColorStop(0.55, 'rgba(204, 74, 118, 0.08)');
@@ -235,7 +238,7 @@ export class Renderer {
     }
 
     // Stalactites and stalagmites.
-    for (let x = 0; x < WIDTH; x += 58) {
+    for (let x = 0; x < width; x += 58) {
       const h = 24 + hash(x, 11) * 58;
       g.fillStyle = x % 116 === 0 ? '#1b1124' : '#21142b';
       g.beginPath();
@@ -245,7 +248,7 @@ export class Renderer {
       g.closePath();
       g.fill();
     }
-    for (let x = 28; x < WIDTH; x += 74) {
+    for (let x = 28; x < width; x += 74) {
       const h = 20 + hash(x, 31) * 50;
       g.fillStyle = '#180e1d';
       g.beginPath();
@@ -257,7 +260,7 @@ export class Renderer {
     }
 
     // Crystals in the rock face.
-    for (let x = 94; x < WIDTH; x += 192) {
+    for (let x = 94; x < width; x += 192) {
       const y = 170 + hash(x, 5) * 220;
       const color = x % 384 === 94 ? '#7ef0ff' : '#ff8bd4';
       g.save();
@@ -280,7 +283,7 @@ export class Renderer {
     haze.addColorStop(0, 'rgba(255, 143, 176, 0)');
     haze.addColorStop(1, 'rgba(255, 143, 176, 0.08)');
     g.fillStyle = haze;
-    g.fillRect(0, 360, WIDTH, HEIGHT - 360);
+    g.fillRect(0, 360, width, HEIGHT - 360);
 
     this.drawCoasterTrack(g);
 
@@ -290,7 +293,7 @@ export class Renderer {
     vignette.addColorStop(0.8, 'rgba(0, 0, 0, 0)');
     vignette.addColorStop(1, 'rgba(0, 0, 0, 0.5)');
     g.fillStyle = vignette;
-    g.fillRect(0, 0, WIDTH, HEIGHT);
+    g.fillRect(0, 0, width, HEIGHT);
 
     return canvas;
   }
@@ -298,50 +301,40 @@ export class Renderer {
   drawCoasterTrack(g) {
     const coaster = this.level.coaster;
     if (!coaster) return;
-    const y = coaster.y + coaster.h + 8;
     const left = coaster.minX - 100;
     const right = coaster.maxX + coaster.w + 100;
+    const railY = (x) => coasterDeckY(coaster, x) + coaster.h + 8;
+    const strokePath = (offset, style, lineWidth) => {
+      g.strokeStyle = style;
+      g.lineWidth = lineWidth;
+      g.beginPath();
+      for (let x = left; x <= right; x += 12) {
+        const y = railY(x) + offset;
+        if (x === left) g.moveTo(x, y);
+        else g.lineTo(x, y);
+      }
+      g.stroke();
+    };
 
     g.save();
     g.lineCap = 'round';
-    g.strokeStyle = 'rgba(255, 167, 94, 0.14)';
-    g.lineWidth = 14;
-    g.beginPath();
-    g.moveTo(left, y);
-    g.lineTo(right, y);
-    g.stroke();
-
-    g.strokeStyle = '#45303f';
-    g.lineWidth = 4;
-    g.beginPath();
-    g.moveTo(left, y);
-    g.lineTo(right, y);
-    g.stroke();
+    g.lineJoin = 'round';
+    strokePath(0, 'rgba(255, 167, 94, 0.14)', 14);
+    strokePath(0, '#45303f', 4);
 
     g.strokeStyle = '#6f5364';
     g.lineWidth = 2;
     for (let x = left; x <= right; x += 30) {
+      const y = railY(x);
       g.beginPath();
       g.moveTo(x, y - 6);
       g.lineTo(x + 9, y + 9);
       g.stroke();
     }
 
-    g.strokeStyle = '#cfdbe8';
-    g.lineWidth = 2.2;
-    g.beginPath();
-    g.moveTo(left, y - 5);
-    g.lineTo(right, y - 5);
-    g.moveTo(left, y + 3);
-    g.lineTo(right, y + 3);
-    g.stroke();
-
-    g.strokeStyle = 'rgba(255, 255, 255, 0.32)';
-    g.lineWidth = 1;
-    g.beginPath();
-    g.moveTo(left, y - 5);
-    g.lineTo(right, y - 5);
-    g.stroke();
+    strokePath(-5, '#cfdbe8', 2.2);
+    strokePath(3, '#cfdbe8', 2.2);
+    strokePath(-5, 'rgba(255, 255, 255, 0.32)', 1);
     g.restore();
   }
 
@@ -395,18 +388,19 @@ export class Renderer {
     ctx.arc(front, y + 7, 4.5, 0, TAU);
     ctx.fill();
 
-    // Wheels sit just above the rails.
+    // Wheels follow the wavy rail independently of the horizontal deck.
     for (const wheelX of [x + 32, x + w - 32]) {
+      const wheelY = coasterDeckY(coaster, wheelX) + h + 7;
       ctx.fillStyle = '#1b1118';
       ctx.beginPath();
-      ctx.arc(wheelX, y + h + 7, 9, 0, TAU);
+      ctx.arc(wheelX, wheelY, 9, 0, TAU);
       ctx.fill();
       ctx.strokeStyle = '#6c5866';
       ctx.lineWidth = 2;
       ctx.stroke();
       ctx.fillStyle = '#a58a94';
       ctx.beginPath();
-      ctx.arc(wheelX, y + h + 7, 3, 0, TAU);
+      ctx.arc(wheelX, wheelY, 3, 0, TAU);
       ctx.fill();
     }
 
@@ -578,7 +572,7 @@ export class Renderer {
       ctx.translate((Math.random() * 2 - 1) * s, (Math.random() * 2 - 1) * s);
     }
 
-    const cameraX = Math.max(0, Math.min(WIDTH - VIEW_WIDTH, game.cameraX || 0));
+    const cameraX = Math.max(0, Math.min(this.width - VIEW_WIDTH, game.cameraX || 0));
     ctx.drawImage(this.backdrop, cameraX, 0, VIEW_WIDTH, HEIGHT, 0, 0, VIEW_WIDTH, HEIGHT);
     if (this.level.theme !== 'mine') this.drawSun(ctx);
     ctx.translate(-cameraX, 0);
@@ -589,6 +583,7 @@ export class Renderer {
     this.drawPowerups(ctx, game);
     this.drawEnemies(ctx, game);
     this.drawCoaster(ctx, game);
+    this.drawHazards(ctx, game);
     this.drawPlayers(ctx, game);
     this.drawParticles(ctx, game);
     this.drawPopups(ctx, game);
@@ -958,10 +953,76 @@ export class Renderer {
     ctx.fillRect(cx + 0.8, lift + 5, 3.4, 3.2);
   }
 
+  drawHazards(ctx, game) {
+    for (const hazard of game.hazards || []) {
+      this.drawFlyer(ctx, hazard, game.time);
+    }
+  }
+
+  drawFlyer(ctx, hazard, time) {
+    const cx = hazard.x + hazard.w / 2;
+    const cy = hazard.y + hazard.h / 2;
+    const flap = Math.sin(time * 11 + hazard.phase) * 0.75;
+    ctx.save();
+
+    ctx.globalAlpha = 0.2;
+    ctx.fillStyle = '#ff7b9e';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 24, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    ctx.fillStyle = '#5b2f67';
+    ctx.strokeStyle = '#2a132f';
+    ctx.lineWidth = 2;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + 1);
+      ctx.quadraticCurveTo(cx + side * 20, cy - 13 - flap * 10, cx + side * 24, cy + 3);
+      ctx.quadraticCurveTo(cx + side * 16, cy + 5, cx + side * 9, cy + 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    const body = ctx.createLinearGradient(cx, cy - 11, cx, cy + 12);
+    body.addColorStop(0, '#c071d0');
+    body.addColorStop(1, '#71357f');
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 10, 12, 0, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffecf5';
+    for (const ox of [-4, 4]) {
+      ctx.beginPath();
+      ctx.arc(cx + ox, cy - 2, 2.6, 0, TAU);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#2b102d';
+    for (const ox of [-4, 4]) {
+      ctx.beginPath();
+      ctx.arc(cx + ox, cy - 2, 1.2, 0, TAU);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#fff1bb';
+    for (const ox of [-4, 4]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + ox - 2, cy + 5);
+      ctx.lineTo(cx + ox + 2, cy + 5);
+      ctx.lineTo(cx + ox, cy + 9);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   drawPlayers(ctx, game) {
     const list = [...game.players.values()];
     list.sort((a, b) => (a.id === game.youId ? 1 : 0) - (b.id === game.youId ? 1 : 0));
     for (const player of list) {
+      if (player.dead) continue;
       drawRunner(ctx, player, game.time);
       const isLocal = player.id === game.youId;
       drawNameTag(ctx, player, player.name || 'Player', isLocal ? '#ffd24d' : player.color || '#9fb4d2');
@@ -972,9 +1033,9 @@ export class Renderer {
   drawGrabPrompt(ctx, game) {
     if (game.mode !== 'playing') return;
     const local = game.localPlayer();
-    if (!local || local.heldBy || local.carryingId) return;
+    if (!local || local.dead || local.heldBy || local.carryingId) return;
     const rival = [...game.players.values()].find((player) => player.id !== local.id);
-    if (!rival || rival.heldBy || rival.carryingId) return;
+    if (!rival || rival.dead || rival.heldBy || rival.carryingId) return;
 
     const dx = local.x + local.w / 2 - (rival.x + rival.w / 2);
     const dy = local.y + local.h / 2 - (rival.y + rival.h / 2);

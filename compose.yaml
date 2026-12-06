@@ -1,5 +1,5 @@
 services:
-  coin-clash:
+  clanker-coin:
     build: .
     ports:
       - "4567:3000"

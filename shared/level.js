@@ -16,6 +16,7 @@ export const VIEW_HEIGHT = HEIGHT;
 
 export const MATCH_SECONDS = 120;
 export const COUNTDOWN_MS = 3200;
+export const RESPAWN_DELAY_MS = 1500;
 export const COIN_RESPAWN_MS = 7000;
 export const BLOCK_COOLDOWN_MS = 8000;
 export const BLOCK_REWARD = 3;
@@ -57,20 +58,31 @@ export const LEVELS = {
     description:
       'Long mirrored meadow course with coin shelves, pipes, springs, and grumps.',
     theme: 'meadow',
+    goalScore: 60,
   },
   'thrilling-spine': {
     id: 'thrilling-spine',
     name: 'Thrilling Spine',
     short: 'Runaway mine coaster',
     description:
-      'A fast mine cart over a bottomless cavern. Leap for coin arcs and throw your rival off the ride.',
+      'A long, wavy mine coaster over a bottomless cavern. Leap for coin arcs, dodge flyers and throw your rival off the ride.',
     theme: 'mine',
+    goalScore: 100,
   },
 };
 export const LEVEL_LIST = Object.values(LEVELS);
 
 export function normalizeLevelId(value) {
   return typeof value === 'string' && LEVELS[value] ? value : DEFAULT_LEVEL_ID;
+}
+
+/** Deck height of the mine coaster at a given world x. */
+export function coasterDeckY(coaster, x) {
+  const wavelength = coaster.wavelength || 1800;
+  return (
+    coaster.baseY +
+    Math.sin(((x - coaster.minX) / wavelength) * Math.PI * 2) * coaster.amplitude
+  );
 }
 
 /*
@@ -363,8 +375,12 @@ function buildGoldenGulch() {
     powerups,
     springs,
     enemies,
+    hazards: [],
     spawns: SPAWNS,
     coaster: null,
+    width: WIDTH,
+    cols: COLS,
+    goalScore: LEVELS['golden-gulch'].goalScore,
     coinById: new Map(coins.map((c) => [c.id, c])),
     blockById: new Map(blocks.map((b) => [b.id, b])),
     powerupById: new Map(powerups.map((p) => [p.id, p])),
@@ -373,24 +389,30 @@ function buildGoldenGulch() {
 }
 
 /**
- * Thrilling Spine: a bottomless mine cavern with a single fast, rideable cart.
+ * Thrilling Spine: a long, bottomless mine with one fast coaster and flyers.
  * The cart is the only platform, so a throw over the side is a real setback.
  */
 function buildThrillingSpine() {
-  const tiles = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => '.'));
+  const cols = 480;
+  const width = cols * TILE;
+  const tiles = Array.from({ length: ROWS }, () => Array.from({ length: cols }, () => '.'));
   const coaster = {
     id: 'spine-coaster',
-    x: 240,
+    x: 260,
     y: 10 * TILE,
-    w: 208,
+    w: 416,
     h: 18,
-    minX: 240,
-    maxX: WIDTH - 240 - 208,
-    speed: 410,
+    minX: 260,
+    maxX: width - 260 - 416,
+    speed: 430,
+    baseY: 10 * TILE,
+    amplitude: 64,
+    wavelength: 1900,
   };
+  coaster.y = coasterDeckY(coaster, coaster.x);
   const spawns = [
-    { x: coaster.x + 28, y: coaster.y - PLAYER.h },
-    { x: coaster.x + coaster.w - 28 - PLAYER.w, y: coaster.y - PLAYER.h },
+    { x: coaster.x + 34, y: coaster.y - PLAYER.h },
+    { x: coaster.x + coaster.w - 34 - PLAYER.w, y: coaster.y - PLAYER.h },
   ];
 
   const coins = [];
@@ -403,10 +425,34 @@ function buildThrillingSpine() {
       y,
     });
   };
-  for (let base = coaster.minX + 140; base <= coaster.maxX + coaster.w - 140; base += 170) {
+  for (let base = coaster.minX + 180; base <= coaster.maxX + coaster.w - 180; base += 190) {
+    const deck = coasterDeckY(coaster, base + 68);
     for (let i = 0; i < 5; i++) {
-      addCoin(base + i * 32, coaster.y - 56 - Math.sin(((i + 1) / 6) * Math.PI) * 64);
+      addCoin(
+        base + i * 34,
+        deck - 58 - Math.sin(((i + 1) / 6) * Math.PI) * 66
+      );
     }
+  }
+
+  const hazards = [];
+  const heights = [68, 118, 152, 92];
+  for (let x = coaster.minX + 560, i = 0; x < coaster.maxX - 120; x += 730, i++) {
+    const deck = coasterDeckY(coaster, x);
+    const baseY = deck - heights[i % heights.length];
+    hazards.push({
+      id: `f${i}`,
+      baseX: x,
+      baseY,
+      x,
+      y: baseY,
+      w: 30,
+      h: 22,
+      rangeX: 50 + (i % 4) * 12,
+      rangeY: 30 + (i % 3) * 8,
+      speed: 1.12 + (i % 5) * 0.13,
+      phase: i * 1.73,
+    });
   }
 
   return {
@@ -419,8 +465,12 @@ function buildThrillingSpine() {
     powerups: [],
     springs: [],
     enemies: [],
+    hazards,
     spawns,
     coaster,
+    width,
+    cols,
+    goalScore: LEVELS['thrilling-spine'].goalScore,
     coinById: new Map(coins.map((c) => [c.id, c])),
     blockById: new Map(),
     powerupById: new Map(),
@@ -436,6 +486,8 @@ export function buildLevel(levelId = DEFAULT_LEVEL_ID) {
 
 /** Is the tile at tx/ty solid? Outside the map counts as empty. */
 export function isSolidAt(level, tx, ty) {
-  if (tx < 0 || tx >= COLS || ty < 0 || ty >= ROWS) return false;
-  return isSolidChar(level.tiles[ty][tx]);
+  if (tx < 0 || ty < 0 || ty >= ROWS) return false;
+  const row = level.tiles[ty];
+  if (!row || tx >= row.length) return false;
+  return isSolidChar(row[tx]);
 }
