@@ -6,7 +6,7 @@
     <title>Coin Clash — two-player coin battle</title>
     <meta
       name="description"
-      content="A two-player coin battle platformer in the browser. Host a room, share the code, and race a friend for the biggest pile of gold."
+      content="A two-player coin battle platformer in the browser. Host a room, pick a course, share the code, and race a friend for the biggest pile of gold."
     />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/style.css" />
@@ -42,23 +42,24 @@
         <section id="view-home" class="view">
           <div class="hero">
             <div class="hero-copy">
-              <p class="eyebrow"><span class="spark"></span> Two players · one course · two minutes</p>
+              <p class="eyebrow"><span class="spark"></span> Two players · two courses · two minutes</p>
               <h1>Grab the gold.<br /><em>Beat your rival.</em></h1>
               <p class="lede">
-                A browser coin battle for two people, anywhere. Host a room, send the code, and scramble
-                across Golden Gulch for the bigger pile before the clock runs out.
+                A browser coin battle for two people, anywhere. Host a room, pick a course, and scramble
+                across Golden Gulch or ride the Thrilling Spine for the bigger pile before the clock runs out.
               </p>
 
               <ol class="facts">
                 <li><span class="fact-num">1</span><div><strong>Host a battle</strong><p>You get a 4-letter code and an invite link.</p></div></li>
                 <li><span class="fact-num">2</span><div><strong>Ready up</strong><p>Both players hit ready, the host starts the round.</p></div></li>
-                <li><span class="fact-num">3</span><div><strong>Collect the most</strong><p>Coins respawn. Blocks and critters are part of the race.</p></div></li>
+                <li><span class="fact-num">3</span><div><strong>Collect the most</strong><p>Coins respawn. Blocks, critters and moving rides are part of the race.</p></div></li>
               </ol>
 
               <div class="control-strip" aria-label="Controls">
                 <span class="key-group"><span class="key">A</span><span class="key">D</span><span class="key-label">move</span></span>
                 <span class="key-group"><span class="key wide">space</span><span class="key-label">jump</span></span>
                 <span class="key-group"><span class="key">W</span><span class="key-label">also jump</span></span>
+                <span class="key-group"><span class="key">E</span><span class="key-label">grab / throw</span></span>
               </div>
             </div>
 
@@ -79,6 +80,27 @@
               </label>
 
               <div class="tab-panel" id="panel-host">
+                <fieldset class="level-picker">
+                  <legend>Course</legend>
+                  <div class="level-choices">
+                    <label class="level-choice">
+                      <input type="radio" name="level" value="golden-gulch" checked />
+                      <span class="level-choice-icon" aria-hidden="true">1</span>
+                      <span class="level-choice-copy">
+                        <strong>Golden Gulch</strong>
+                        <small>Mirrored meadow run</small>
+                      </span>
+                    </label>
+                    <label class="level-choice">
+                      <input type="radio" name="level" value="thrilling-spine" />
+                      <span class="level-choice-icon mine" aria-hidden="true">2</span>
+                      <span class="level-choice-copy">
+                        <strong>Thrilling Spine</strong>
+                        <small>Runaway mine coaster</small>
+                      </span>
+                    </label>
+                  </div>
+                </fieldset>
                 <button class="btn primary big" id="btn-create" type="button">Host a battle</button>
                 <p class="micro">No account, no download. Just a room code.</p>
                 <div class="divider"><span>or</span></div>
@@ -91,7 +113,7 @@
                   <input id="code-input" class="code-input" maxlength="4" inputmode="text" autocapitalize="characters"
                     autocomplete="off" spellcheck="false" placeholder="ABCD" aria-describedby="code-help" />
                 </label>
-                <p class="micro" id="code-help">Ask the host for their 4-letter code.</p>
+                <p class="micro" id="code-help">Ask the host for their 4-letter code. You will ride the course they picked.</p>
                 <button class="btn primary big" id="btn-join" type="button">Join battle</button>
               </div>
 
@@ -103,7 +125,7 @@
             <div class="gallery-tile tile-coins"><span class="coin-big"></span><span class="coin-big small"></span></div>
             <div class="gallery-tile tile-block"><span>?</span></div>
             <div class="gallery-tile tile-pipe"></div>
-            <p class="gallery-note">Golden Gulch · a long mirrored course built for two</p>
+            <p class="gallery-note">Golden Gulch &amp; Thrilling Spine · two courses built for two</p>
           </div>
         </section>
 
@@ -145,6 +167,8 @@
                 <div class="code-row">
                   <strong id="room-code">----</strong>
                 </div>
+                <p class="room-level"><span>Course</span> <strong id="room-level-name">Golden Gulch</strong></p>
+                <p class="room-level-note" id="room-level-note">Mirrored meadow run</p>
               </div>
               <button class="link-btn subtle" id="btn-leave" type="button">Leave room</button>
             </div>
@@ -179,7 +203,7 @@
 
       <footer class="footer">
         <p>Fan-made tribute with original art and code. Not affiliated with Nintendo.</p>
-        <p class="micro">Golden Gulch · <span data-app-version></span></p>
+        <p class="micro">Golden Gulch &amp; Thrilling Spine · <span data-app-version></span></p>
       </footer>
     </div>
 
@@ -219,8 +243,8 @@
         <div class="help-grid">
           <section>
             <h3>The battle</h3>
-            <p>Two players, one course, two minutes. The player holding the most coins when the clock hits zero wins the round.</p>
-            <p>Coins respawn around Golden Gulch every few seconds. Gold <span class="inline-block">?</span> blocks pay out <strong>+3</strong> to each player on an 8-second cooldown, so they are worth circling back for. Six of them also hide a power-up.</p>
+            <p>Two players, two minutes, one course at a time. The player holding the most coins when the clock hits zero wins the round. The host picks the course before the room opens.</p>
+            <p>Coins respawn around the course every few seconds. In Golden Gulch, gold <span class="inline-block">?</span> blocks pay out <strong>+3</strong> to each player on an 8-second cooldown, so they are worth circling back for. Six of them also hide a power-up.</p>
             <p>Bump a power-up block to pop the item out, then jump into it. <strong>Sprint</strong> is a speed burst, <strong>Shield</strong> absorbs one grump hit, and <strong>Double Jump</strong> adds an air jump. Power-ups return to their blocks 18 seconds after pickup; spring pads are always ready.</p>
             <p>Get close to your rival and press <strong>E</strong> (or the Grab button) to hoist them up. Press it again to throw them. A carried rival can be tossed into a pit or across the course.</p>
           </section>
@@ -238,7 +262,8 @@
           </section>
           <section>
             <h3>Course notes</h3>
-            <p>The course is six screens wide and mirrored, with brick shelves, pipe tops, spring pads, a high route and ten pits. Falling into a pit drops you back to the last safe ground, and grumps patrol the walkways: land on them to bounce, touch them and you will be stunned and drop your momentum.</p>
+            <p><strong>Golden Gulch</strong> is six screens wide and mirrored, with brick shelves, pipe tops, spring pads, a high route and ten pits. Falling into a pit drops you back to the last safe ground, and grumps patrol the walkways: land on them to bounce, touch them and you will be stunned and drop your momentum.</p>
+            <p><strong>Thrilling Spine</strong> is a bottomless mine with one fast coaster. Both riders start on the cart. Jump the coin arcs as it reverses across the cavern, and use <strong>E</strong> to grab and throw your rival over the side. A fall puts you back on the cart, so the fight keeps moving.</p>
           </section>
           <section>
             <h3>Playing far apart</h3>

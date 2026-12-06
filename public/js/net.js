@@ -11,7 +11,7 @@ export class Net {
     this.closedByUs = false;
   }
 
-  connect({ mode, code, name }) {
+  connect({ mode, code, name, level }) {
     return new Promise((resolve, reject) => {
       if (this.ws) {
         reject(new Error('Already connected.'));
@@ -44,7 +44,7 @@ export class Net {
       };
 
       socket.addEventListener('open', () => {
-        socket.send(JSON.stringify({ t: 'join', mode, code, name }));
+        socket.send(JSON.stringify({ t: 'join', mode, code, name, level }));
       });
 
       socket.addEventListener('message', (event) => {

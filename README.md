@@ -1,9 +1,10 @@
-# Coin Clash — Golden Gulch
+# Coin Clash — Golden Gulch & Thrilling Spine
 
 A two-player, browser-based coin battle inspired by the Coin Battle mode from
-*Super Mario Bros.*-style games. One long scrolling course, two minutes, two
-people in different locations collecting coins against each other in real time.
-You can also grab your rival, carry them, and throw them across the course.
+*Super Mario Bros.*-style games. Two scrolling courses, two minutes, two people
+in different locations collecting coins against each other in real time. You can
+also grab your rival, carry them, and throw them across the course — or off a
+moving mine cart.
 
 No accounts, no downloads for players. Host a room, share a four-letter code (or
 the invite link), ready up, and play.
@@ -29,9 +30,10 @@ listens on `0.0.0.0` and respects `PORT`, so `PORT=8080 npm start` works too.
 npm test
 ```
 
-The input mapping, course layout, power-up blocks and server grab rules have a
-regression suite using Node's built-in test runner. The server test boots the app
-on an ephemeral port, plays a real two-client match and takes roughly nine seconds.
+The input mapping, both course layouts, coaster placement, power-up blocks and
+server grab rules have a regression suite using Node's built-in test runner. The
+server test boots the app on an ephemeral port, plays a real two-client match and
+takes roughly nine seconds.
 
 ## Put it online
 
@@ -61,17 +63,19 @@ any live rooms.
 
 ## Play with a friend
 
-1. One player enters a name and clicks **Host a battle**.
-2. The VS lobby shows both player slots and a copyable invite link. Copy it (or
-   use **Share** where the browser supports it) and send it to the other player.
+1. One player enters a name, picks **Golden Gulch** or **Thrilling Spine**, and
+   clicks **Host a battle**.
+2. The VS lobby shows the selected course, both player slots and a copyable
+   invite link. Copy it (or use **Share** where the browser supports it) and send
+   it to the other player. The invitee rides whatever course the host picked.
 3. They open the link; the room code is filled in and a banner confirms the
    invitation. They add a name and click **Join battle**.
 4. Both players click **I'm ready**; the host clicks **Start battle**.
 5. Most coins when the clock hits zero wins. Get close and grab your rival to
    throw them off their route. Ready up again for a rematch.
 
-**Practice solo** drops you into the same course on your own, useful for testing
-the controls and seeing the level.
+**Practice solo** drops you into the course you picked on your own, useful for
+testing the controls and seeing each level.
 
 ## Controls
 
@@ -100,7 +104,9 @@ accepted without remapping. Menus
 stay keyboard/mouse, and detection depends on the OS/driver handing the pad to
 the browser.
 
-## The course
+## Courses
+
+### Golden Gulch
 
 Golden Gulch is 240×16 tiles — six screens wide — and mirrored around the
 middle, so both spawns get the same route. It is built from three sections per
@@ -132,11 +138,29 @@ your runner as the course scrolls.
   direction you are facing. A carrier is slowed while holding a rival, and a
   carried rival is released automatically after five seconds.
 
+### Thrilling Spine
+
+A bottomless mine built around a single fast coaster. There is no floor: both
+players spawn on the cart, and the cart reverses back and forth across the
+cavern at about 410 pixels per second.
+
+- **Coin arcs** hang above the rails in five-coin waves. Jump from the moving
+  deck to sweep a whole arc, then land back before the cart carries on without
+  you.
+- **Falling off** does not end the round or cost coins. You drop back onto the
+  cart a moment later, which keeps the duel moving but gives your rival a free
+  run at the next arc.
+- **Throw your rival over the side.** Grab them on the cart (they spawn within
+  grabbing distance if both players step together) and throw in the direction
+  you are facing. The same five-second carry timeout applies.
+- **No blocks, grumps, springs or power-ups** on this course — the ride and the
+  throws are the whole fight.
+
 ## How it works
 
 ```
 server.js            Node HTTP + WebSocket server: static files, rooms, referee
-shared/level.js      Deterministic level data used by both sides
+shared/level.js      Deterministic course registry and level data used by both sides
 public/index.html    Home, lobby, HUD, results
 public/style.css     All styling
 public/js/main.js    Screen flow, room lifecycle, HUD/results rendering
@@ -160,7 +184,7 @@ public/js/net.js     Tiny WebSocket client
 
 ## Known limits (on purpose, for this first build)
 
-- Two players only, one level, no accounts or persistent stats.
+- Two players only, two levels, no accounts or persistent stats.
 - No reconnection: if the connection drops mid-match, the round ends and you
   return to the menu.
 - If a player leaves mid-match, the other player gets the results screen with the
@@ -176,7 +200,7 @@ public/js/net.js     Tiny WebSocket client
 
 ## Next steps worth taking
 
-- More levels and a level picker.
+- A third course and per-level mutators.
 - Server-authoritative enemy positions (they are deterministic-ish clients today)
   so stomps look identical on both screens.
 - Reconnect-within-30-seconds for dropped players.

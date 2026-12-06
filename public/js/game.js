@@ -59,6 +59,9 @@ export class Game {
     this.renderer = new Renderer(canvas, level);
     this.input = input;
     this.input.enabled = false;
+    this.alive = true;
+    this.raf = 0;
+    this.coaster = null;
 
     this.players = new Map();
     this.youId = null;
@@ -89,7 +92,14 @@ export class Game {
 
     this.buildEntities();
     this.frame = this.frame.bind(this);
-    requestAnimationFrame(this.frame);
+    this.raf = requestAnimationFrame(this.frame);
+  }
+
+  destroy() {
+    this.alive = false;
+    cancelAnimationFrame(this.raf);
+    this.input.enabled = false;
+    this.renderer.destroy?.();
   }
 
   buildEntities() {
@@ -114,6 +124,67 @@ export class Game {
       this.level.springs.map((spring) => [spring.id, { ...spring, pressedAt: 0 }])
     );
     this.resetEnemies();
+    this.resetCoaster();
+  }
+
+  spawnPoint(slot) {
+    const spawns = this.level.spawns || SPAWNS;
+    return spawns[slot] || spawns[0];
+  }
+
+  resetCoaster() {
+    if (!this.level.coaster) {
+      this.coaster = null;
+      return;
+    }
+    this.coaster = {
+      ...this.level.coaster,
+      x: this.level.coaster.x ?? this.level.coaster.minX,
+      dir: 1,
+    };
+  }
+
+  updateCoaster() {
+    if (!this.coaster || this.mode !== 'playing') return;
+    const coaster = this.coaster;
+    const span = coaster.maxX - coaster.minX;
+    const oneWay = span / coaster.speed;
+    const elapsed = Math.max(0, (performance.now() - this.startLocal) / 1000);
+    const phase = elapsed % (oneWay * 2);
+    const travel =
+      phase <= oneWay
+        ? phase * coaster.speed
+        : span - (phase - oneWay) * coaster.speed;
+    const nextX = coaster.minX + travel;
+    const dx = nextX - coaster.x;
+    coaster.x = nextX;
+    coaster.dir = phase <= oneWay ? 1 : -1;
+
+    const local = this.localPlayer();
+    if (local && !local.heldBy && !local.grounded && local.coasterAir) {
+      // A rider who jumped keeps the cart's forward motion until they land,
+      // otherwise the 410 px/s cart immediately slides out from under them.
+      local.x += dx;
+      local.targetX = local.x;
+    } else if (local?.onPlatform && local.grounded) {
+      local.x += dx;
+      local.targetX = local.x;
+      if (!this.overlapsCoaster(local)) {
+        local.grounded = false;
+        local.onPlatform = false;
+      }
+    }
+  }
+
+  overlapsCoaster(player) {
+    const coaster = this.coaster;
+    if (!coaster) return false;
+    return (
+      player.x + player.w > coaster.x + 2 &&
+      player.x < coaster.x + coaster.w - 2 &&
+      player.y + player.h >= coaster.y - 4 &&
+      player.y + player.h <= coaster.y + 8
+    );
   }
 
   resetEnemies() {
@@ -148,7 +219,7 @@ export class Game {
       seen.add(info.id);
       let player = this.players.get(info.id);
       if (!player) {
-        const spawn = SPAWNS[info.slot] || SPAWNS[0];
+        const spawn = this.spawnPoint(info.slot);
         player = {
           id: info.id,
           name: info.name,
@@ -181,6 +252,8 @@ export class Game {
           airJumps: 0,
           carryingId: null,
           heldBy: null,
+          onPlatform: false,
+          coasterAir: false,
         };
         this.players.set(info.id, player);
       } else {
@@ -244,6 +317,7 @@ export class Game {
     }
     for (const spring of this.springs.values()) spring.pressedAt = 0;
     this.resetEnemies();
+    this.resetCoaster();
     for (const player of this.players.values()) {
       this.resetPlayer(player);
     }
@@ -253,7 +327,7 @@ export class Game {
   }
 
   resetPlayer(player) {
-    const spawn = SPAWNS[player.slot] || SPAWNS[0];
+    const spawn = this.spawnPoint(player.slot);
     player.x = spawn.x;
     player.y = spawn.y;
     player.vx = 0;
@@ -278,14 +352,24 @@ export class Game {
     player.airJumps = 0;
     player.carryingId = null;
     player.heldBy = null;
+    player.onPlatform = false;
+    player.coasterAir = false;
     if (player.id === this.youId) this.snapCamera();
   }
 
   fallRespawn(player) {
-    const spawn = SPAWNS[player.slot] || SPAWNS[0];
-    const x = Number.isFinite(player.safeX) ? player.safeX : spawn.x;
-    const y = Number.isFinite(player.safeY) ? player.safeY : spawn.y;
+    const spawn = this.spawnPoint(player.slot);
+    let x = Number.isFinite(player.safeX) ? player.safeX : spawn.x;
+    let y = Number.isFinite(player.safeY) ? player.safeY : spawn.y;
+    if (this.coaster) {
+      const coaster = this.coaster;
+      const offset = player.slot === 0 ? -38 : 38;
+      x = clamp(coaster.x + coaster.w / 2 - player.w / 2 + offset, coaster.x + 8, coaster.x + coaster.w - player.w - 8);
+      y = coaster.y - player.h - 6;
+    }
     const now = performance.now();
+    player.onPlatform = false;
+    player.coasterAir = false;
     player.x = x;
     player.y = y;
     player.vx = 0;
@@ -324,6 +408,7 @@ export class Game {
     }
     for (const spring of this.springs.values()) spring.pressedAt = 0;
     this.resetEnemies();
+    this.resetCoaster();
     for (const player of this.players.values()) this.resetPlayer(player);
     this.particles.length = 0;
     this.popups.length = 0;
@@ -462,6 +547,8 @@ export class Game {
     target.vy = 0;
     target.grounded = false;
     target.jumping = false;
+    target.onPlatform = false;
+    target.coasterAir = false;
 
     if (target.id === this.youId) this.input.clear();
     this.callbacks.onSound?.('grab');
@@ -481,6 +568,8 @@ export class Game {
     target.vy = clamp(Number(msg.vy) || -300, -1100, 600);
     target.grounded = false;
     target.jumping = false;
+    target.onPlatform = false;
+    target.coasterAir = false;
     target.invulnUntil = performance.now() + 700;
 
     this.callbacks.onSound?.('throw');
@@ -522,7 +611,8 @@ export class Game {
   // -------------------------------------------------------------------------
 
   frame(timestamp) {
-    requestAnimationFrame(this.frame);
+    if (!this.alive) return;
+    this.raf = requestAnimationFrame(this.frame);
     const dt = Math.min(0.05, Math.max(0, (timestamp - this.lastFrame) / 1000));
     this.lastFrame = timestamp;
     if (!this.awake) return;
@@ -599,6 +689,7 @@ export class Game {
       }
     }
 
+    this.updateCoaster();
     this.updateRemote(dt);
     this.updateCarry();
     this.updateEnemies(dt);
@@ -653,6 +744,8 @@ export class Game {
         held.vy = 0;
         held.grounded = false;
         held.jumping = false;
+        held.onPlatform = false;
+        held.coasterAir = false;
         held.targetX = held.x;
         held.targetY = held.y;
       }
@@ -669,6 +762,8 @@ export class Game {
         local.vy = 0;
         local.grounded = false;
         local.jumping = false;
+        local.onPlatform = false;
+        local.coasterAir = false;
         local.targetX = local.x;
         local.targetY = local.y;
       }
@@ -725,6 +820,8 @@ export class Game {
     if (player.jumpBuffer > 0 && player.coyote > 0 && !stunned) {
       player.vy = JUMP_V;
       player.grounded = false;
+      player.coasterAir = player.onPlatform;
+      player.onPlatform = false;
       player.coyote = 0;
       player.jumpBuffer = 0;
       player.jumping = true;
@@ -760,6 +857,8 @@ export class Game {
         if (spring) spring.pressedAt = now;
         player.vy = SPRING_V;
         player.grounded = false;
+        player.onPlatform = false;
+        player.coasterAir = false;
         player.jumping = false;
         player.coyote = 0;
         player.squash = 0.32;
@@ -776,6 +875,8 @@ export class Game {
           }
         }
         player.grounded = result.landed;
+        player.onPlatform = result.landed && !!result.platform;
+        if (result.landed) player.coasterAir = false;
         if (player.grounded) {
           player.jumping = false;
           player.airJumps = power?.type === 'doubleJump' ? 1 : 0;
@@ -783,13 +884,14 @@ export class Game {
       }
     } else if (dy < 0) {
       player.grounded = false;
+      player.onPlatform = false;
     }
 
     if (player.y > HEIGHT + 90) {
       this.fallRespawn(player);
       return;
     }
-    if (player.grounded) {
+    if (player.grounded && !player.onPlatform) {
       player.safeX = player.x;
       player.safeY = player.y;
     }
@@ -865,7 +967,25 @@ export class Game {
 
   moveY(player, dy) {
     if (dy === 0) return { landed: false };
+    const prevFeet = player.y + player.h;
     player.y += dy;
+
+    if (dy > 0 && this.coaster) {
+      const coaster = this.coaster;
+      const feet = player.y + player.h;
+      if (
+        player.x + player.w > coaster.x + 2 &&
+        player.x < coaster.x + coaster.w - 2 &&
+        prevFeet <= coaster.y + 8 &&
+        feet >= coaster.y
+      ) {
+        player.y = coaster.y - player.h;
+        player.vy = 0;
+        player.onPlatform = true;
+        player.coasterAir = false;
+        return { landed: true, platform: true };
+      }
+    }
 
     const left = Math.floor(player.x / TILE);
     const right = Math.floor((player.x + player.w - 1) / TILE);
@@ -880,6 +1000,8 @@ export class Game {
           if (isSolidAt(this.level, tx, ty)) {
             player.y = ty * TILE - player.h;
             player.vy = 0;
+            player.onPlatform = false;
+            player.coasterAir = false;
             return {
               landed: true,
               spring: this.level.tiles[ty][tx] === 'S',

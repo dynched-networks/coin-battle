@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Coin Clash — Golden Gulch
+   Coin Clash — Golden Gulch & Thrilling Spine
    ========================================================================== */
 
 :root {
@@ -543,6 +543,106 @@ input:focus {
   gap: 10px;
 }
 
+.level-picker {
+  min-width: 0;
+  margin: 0 0 2px;
+  padding: 0;
+  border: 0;
+}
+
+.level-picker legend {
+  margin-bottom: 7px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.level-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.level-choice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 56px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(4, 11, 22, 0.42);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+
+.level-choice:hover {
+  border-color: var(--line-strong);
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.level-choice input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.level-choice:has(input:checked) {
+  border-color: rgba(255, 207, 77, 0.58);
+  background: linear-gradient(160deg, rgba(255, 207, 77, 0.13), rgba(255, 207, 77, 0.03));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 10px 26px -18px rgba(255, 196, 55, 0.7);
+}
+
+.level-choice:focus-within {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.level-choice-icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border: 1px solid #b47a12;
+  border-radius: 9px;
+  background: linear-gradient(150deg, #ffe9a8, #ffcf4d 55%, #e2a72c);
+  color: #3b2606;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 900;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+.level-choice-icon.mine {
+  border-color: #6b3557;
+  background: radial-gradient(circle at 35% 30%, #ffd0ea, #d85b9e 52%, #6e2448);
+  color: #fff4fb;
+}
+
+.level-choice-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.level-choice-copy strong {
+  font-size: 11.5px;
+  line-height: 1.2;
+}
+
+.level-choice-copy small {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.25;
+}
+
 .divider {
   display: flex;
   align-items: center;
@@ -1074,6 +1174,33 @@ input:focus {
   color: var(--gold);
   text-indent: 0.05em;
   text-shadow: 0 6px 30px rgba(255, 207, 77, 0.25);
+}
+
+.room-level {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin: 5px 0 0;
+  font-size: 13px;
+}
+
+.room-level span {
+  color: var(--muted);
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.room-level strong {
+  color: var(--gold-soft);
+  font-size: 13px;
+}
+
+.room-level-note {
+  margin: 1px 0 0;
+  color: var(--muted);
+  font-size: 11px;
 }
 
 .invite-row {
@@ -1753,6 +1880,10 @@ body.touch-mode.touch-active .footer {
 @media (max-width: 480px) {
   .topbar {
     padding-top: 16px;
+  }
+
+  .level-choices {
+    grid-template-columns: 1fr;
   }
 
   h1 {

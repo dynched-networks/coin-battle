@@ -32,6 +32,7 @@ import {
   WIDTH,
   HEIGHT,
   buildLevel,
+  normalizeLevelId,
 } from './shared/level.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -40,7 +41,6 @@ const HOST = process.env.HOST || '0.0.0.0';
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const SHARED_DIR = path.join(ROOT, 'shared');
 
-const level = buildLevel();
 const rooms = new Map();
 
 // ---------------------------------------------------------------------------
@@ -205,13 +205,14 @@ function roomMessage(room) {
     code: room.code,
     hostId: room.hostId,
     phase: room.phase,
+    levelId: room.levelId,
     players: playerList(room),
   };
 }
 
 function resetWorld(room) {
-  for (const coin of level.coins) room.coinState.set(coin.id, null);
-  for (const power of level.powerups) room.powerState.set(power.id, 'hidden');
+  for (const coin of room.level.coins) room.coinState.set(coin.id, null);
+  for (const power of room.level.powerups) room.powerState.set(power.id, 'hidden');
   room.blockUse.clear();
   room.carryUntil = 0;
 }
@@ -237,7 +238,8 @@ function startMatch(room) {
     endsAt: room.endsAt,
     serverNow: now,
     players: playerList(room),
-    coins: level.coins.map((c) => c.id),
+    levelId: room.levelId,
+    coins: room.level.coins.map((c) => c.id),
   });
 }
 
@@ -283,6 +285,7 @@ function handleJoin(ws, msg) {
 
   let room;
   if (msg.mode === 'create') {
+    const levelId = normalizeLevelId(msg.level);
     room = {
       code: makeCode(),
       players: new Map(),
@@ -291,6 +294,8 @@ function handleJoin(ws, msg) {
       startAt: 0,
       endsAt: 0,
       lastTick: 0,
+      levelId,
+      level: buildLevel(levelId),
       coinState: new Map(),
       powerState: new Map(),
       blockUse: new Map(),
@@ -352,6 +357,7 @@ function handleJoin(ws, msg) {
     youId: id,
     hostId: room.hostId,
     phase: room.phase,
+    levelId: room.levelId,
     players: playerList(room),
     serverNow: Date.now(),
   });
@@ -435,7 +441,7 @@ function handlePick(room, player, msg) {
   if (!kind) return;
 
   if (kind === 'power') {
-    const power = level.powerupById.get(id);
+    const power = room.level.powerupById.get(id);
     if (!power) return;
     if (room.powerState.get(id) !== 'available') {
       send(player.ws, { t: 'deny', kind, id });
@@ -459,7 +465,7 @@ function handlePick(room, player, msg) {
   }
 
   if (kind === 'coin') {
-    const coin = level.coinById.get(id);
+    const coin = room.level.coinById.get(id);
     if (!coin) return;
     if (room.coinState.get(id) !== null) {
       send(player.ws, { t: 'deny', kind, id });
@@ -484,7 +490,7 @@ function handlePick(room, player, msg) {
     return;
   }
 
-  const block = level.blockById.get(id);
+  const block = room.level.blockById.get(id);
   if (!block) return;
   const key = `${player.id}:${id}`;
   if (now - (room.blockUse.get(key) || 0) < BLOCK_COOLDOWN_MS) {
@@ -498,7 +504,7 @@ function handlePick(room, player, msg) {
   room.blockUse.set(key, now);
   player.score += BLOCK_REWARD;
 
-  const power = level.powerupByBlockId.get(block.id);
+  const power = room.level.powerupByBlockId.get(block.id);
   let released = null;
   if (power && room.powerState.get(power.id) === 'hidden') {
     room.powerState.set(power.id, 'available');

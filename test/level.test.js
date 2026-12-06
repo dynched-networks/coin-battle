@@ -10,6 +10,9 @@ import {
   TILE,
   ENEMY_W,
   ENEMY_H,
+  DEFAULT_LEVEL_ID,
+  LEVELS,
+  normalizeLevelId,
   isSolidAt,
 } from '../shared/level.js';
 
@@ -91,6 +94,53 @@ test('keeps pickups mirrored and power-ups inside ? blocks', () => {
     assert.equal(left.tx + right.tx, COLS - 1, 'springs mirror');
     assert.equal(left.ty, right.ty);
   }
+});
+
+test('registers two selectable courses and normalizes unknown choices', () => {
+  assert.deepEqual(Object.keys(LEVELS), ['golden-gulch', 'thrilling-spine']);
+  assert.equal(DEFAULT_LEVEL_ID, 'golden-gulch');
+  assert.equal(buildLevel().id, DEFAULT_LEVEL_ID);
+  assert.equal(normalizeLevelId('thrilling-spine'), 'thrilling-spine');
+  assert.equal(normalizeLevelId('not-a-course'), DEFAULT_LEVEL_ID);
+  assert.equal(normalizeLevelId(undefined), DEFAULT_LEVEL_ID);
+});
+
+test('builds the Thrilling Spine as a rideable coaster over a bottomless mine', () => {
+  const spine = buildLevel('thrilling-spine');
+  assert.equal(spine.id, 'thrilling-spine');
+  assert.equal(spine.theme, 'mine');
+  assert.equal(spine.coaster.id, 'spine-coaster');
+  assert.equal(spine.tiles.length, ROWS);
+  for (const row of spine.tiles) {
+    assert.equal(row.length, COLS);
+    assert.equal(row.every((tile) => tile === '.'), true, 'the mine has no floor tiles');
+  }
+
+  const coaster = spine.coaster;
+  assert.ok(coaster.maxX > coaster.minX);
+  assert.ok(coaster.minX >= 0);
+  assert.ok(coaster.maxX + coaster.w <= WIDTH);
+  assert.ok(coaster.x >= coaster.minX && coaster.x <= coaster.maxX);
+  assert.ok(coaster.speed >= 350, 'the ride is fast');
+  assert.equal(spine.spawns.length, 2);
+  for (const spawn of spine.spawns) {
+    assert.ok(spawn.x >= coaster.x, 'rider starts over the cart');
+    assert.ok(spawn.x + PLAYER.w <= coaster.x + coaster.w, 'rider starts over the cart');
+    assert.equal(spawn.y + PLAYER.h, coaster.y, 'rider starts on the cart deck');
+  }
+
+  assert.ok(spine.coins.length >= 100, 'the mine is packed with coin arcs');
+  assert.equal(new Set(spine.coins.map((coin) => coin.id)).size, spine.coins.length);
+  for (const coin of spine.coins) {
+    assert.ok(coin.tx >= 0 && coin.tx < COLS);
+    assert.ok(coin.ty >= 0 && coin.ty < ROWS);
+    assert.ok(coin.y < coaster.y, `coin ${coin.id} hovers above the ride`);
+    assert.equal(isSolidAt(spine, coin.tx, coin.ty), false, `coin ${coin.id} is reachable`);
+  }
+  assert.equal(spine.blocks.length, 0);
+  assert.equal(spine.powerups.length, 0);
+  assert.equal(spine.springs.length, 0);
+  assert.equal(spine.enemies.length, 0);
 });
 
 test('has pits and unobstructed mirrored enemy patrols', () => {

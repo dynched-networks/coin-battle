@@ -2,7 +2,7 @@
  * App shell: home screen, room lifecycle, HUD, results and connection handling.
  */
 
-import { MATCH_SECONDS, buildLevel } from '../shared/level.js';
+import { DEFAULT_LEVEL_ID, LEVELS, MATCH_SECONDS, buildLevel } from '../shared/level.js';
 import { APP_VERSION } from '../shared/version.js';
 import { AudioEngine } from './audio.js';
 import { Game } from './game.js';
@@ -11,6 +11,7 @@ import { Net } from './net.js';
 
 const $ = (id) => document.getElementById(id);
 const NAME_KEY = 'coinclash.name';
+const LEVEL_KEY = 'coinclash.level';
 
 const elements = {
   viewHome: $('view-home'),
@@ -29,8 +30,11 @@ const elements = {
   panelJoin: $('panel-join'),
   padStatus: $('pad-status'),
   padStatusText: $('pad-status-text'),
+  levelInputs: [...document.querySelectorAll('input[name="level"]')],
 
   roomCode: $('room-code'),
+  roomLevelName: $('room-level-name'),
+  roomLevelNote: $('room-level-note'),
   copy: $('btn-copy'),
   share: $('btn-share'),
   inviteLink: $('invite-link'),
@@ -90,10 +94,19 @@ const state = {
   code: '',
   players: [],
   phase: 'lobby',
+  levelId: DEFAULT_LEVEL_ID,
   busy: false,
   leaving: false,
   resultsOpen: false,
   rematchAsked: false,
+};
+
+const gameCallbacks = {
+  onPick: (kind, id) => state.net?.send({ t: 'pick', kind, id }),
+  onState: (position) => state.net?.send({ t: 'pos', ...position }),
+  onGrab: () => state.net?.send({ t: 'grab' }),
+  onSound: (name) => audio.sfx(name),
+  onHud: renderHud,
 };
 
 const hudCache = {
@@ -154,6 +167,39 @@ function updatePadStatus(pad) {
   elements.padStatus.classList.remove('hidden');
 }
 
+function selectedLevelId() {
+  const checked = document.querySelector('input[name="level"]:checked');
+  return checked && LEVELS[checked.value] ? checked.value : DEFAULT_LEVEL_ID;
+}
+
+function setLevelSelection(levelId) {
+  const id = LEVELS[levelId] ? levelId : DEFAULT_LEVEL_ID;
+  for (const input of elements.levelInputs) input.checked = input.value === id;
+  return id;
+}
+
+function updateRoomLevel() {
+  const meta = LEVELS[state.levelId] || LEVELS[DEFAULT_LEVEL_ID];
+  if (elements.roomLevelName) elements.roomLevelName.textContent = meta.name;
+  if (elements.roomLevelNote) elements.roomLevelNote.textContent = meta.short;
+}
+
+function ensureGame(levelId = state.levelId) {
+  const id = LEVELS[levelId] ? levelId : DEFAULT_LEVEL_ID;
+  if (state.game?.level?.id === id) {
+    state.game.setAwake(true);
+    return state.game;
+  }
+
+  state.game?.destroy();
+  const level = buildLevel(id);
+  state.game = new Game(elements.canvas, level, gameCallbacks, input);
+  state.game.setPlayers(state.players, state.youId);
+  state.game.setAwake(true);
+  elements.canvas.setAttribute('aria-label', `${level.name} scrolling coin battle course`);
+  return state.game;
+}
+
 function showHome() {
   elements.viewHome.classList.remove('hidden');
   elements.viewRoom.classList.add('hidden');
@@ -173,6 +219,7 @@ function openRoom() {
   elements.viewHome.classList.add('hidden');
   elements.viewRoom.classList.remove('hidden');
   elements.roomCode.textContent = state.code || '----';
+  updateRoomLevel();
   elements.inviteLink.value = state.code ? inviteUrl() : '';
   elements.share.classList.toggle('hidden', typeof navigator.share !== 'function');
   elements.inviteNote.classList.add('hidden');
@@ -268,33 +315,19 @@ async function enterRoom(mode, { solo = false } = {}) {
 
   const net = new Net(handlers);
   try {
-    const joined = await net.connect({ mode, code, name });
+    const joined = await net.connect({ mode, code, name, level: selectedLevelId() });
     state.net = net;
     state.youId = joined.youId;
     state.hostId = joined.hostId;
     state.code = joined.code;
+    state.levelId = joined.levelId || DEFAULT_LEVEL_ID;
     state.players = joined.players;
     state.phase = joined.phase;
     state.leaving = false;
     state.resultsOpen = false;
     state.rematchAsked = false;
 
-    if (!state.game) {
-      const level = buildLevel();
-      state.game = new Game(
-        elements.canvas,
-        level,
-        {
-          onPick: (kind, id) => state.net?.send({ t: 'pick', kind, id }),
-          onState: (position) => state.net?.send({ t: 'pos', ...position }),
-          onGrab: () => state.net?.send({ t: 'grab' }),
-          onSound: (name) => audio.sfx(name),
-          onHud: renderHud,
-        },
-        input
-      );
-    }
-
+    ensureGame(state.levelId);
     state.game.setPlayers(joined.players, joined.youId);
     state.game.setAwake(true);
     openRoom();
@@ -333,6 +366,11 @@ const handlers = {
     state.players = msg.players;
     state.hostId = msg.hostId;
     state.phase = msg.phase;
+    if (msg.levelId && msg.levelId !== state.levelId) {
+      state.levelId = msg.levelId;
+      ensureGame(state.levelId);
+      updateRoomLevel();
+    }
     if (state.game) state.game.setPlayers(msg.players, state.youId);
 
     if (msg.phase === 'lobby' && !wasLobby) {
@@ -347,6 +385,11 @@ const handlers = {
   begin(msg) {
     state.players = msg.players;
     state.phase = 'countdown';
+    if (msg.levelId && msg.levelId !== state.levelId) {
+      state.levelId = msg.levelId;
+      ensureGame(state.levelId);
+      updateRoomLevel();
+    }
     closeResults();
     showMatch();
     hudCache.countdown = -1;
@@ -493,6 +536,7 @@ function makeVsMark() {
 }
 
 function renderLobby() {
+  updateRoomLevel();
   const players = [...state.players].sort((a, b) => a.slot - b.slot);
   elements.slots.replaceChildren(
     makeSlot(players[0], 0),
@@ -995,8 +1039,21 @@ updateSoundButton();
 try {
   const savedName = localStorage.getItem(NAME_KEY);
   if (savedName) elements.name.value = savedName.slice(0, 14);
+  const savedLevel = localStorage.getItem(LEVEL_KEY);
+  if (savedLevel) setLevelSelection(savedLevel);
 } catch {
   // ignore
+}
+
+for (const input of elements.levelInputs) {
+  input.addEventListener('change', () => {
+    if (!input.checked) return;
+    try {
+      localStorage.setItem(LEVEL_KEY, input.value);
+    } catch {
+      // storage can be unavailable; the choice still applies this session
+    }
+  });
 }
 
 const params = new URLSearchParams(location.search);

@@ -1,12 +1,8 @@
 /**
- * Golden Gulch — the single course used by both the server and the browser.
+ * Course data shared by the server and the browser.
  *
- * Everything here is deterministic and side-effect free so the server can
- * validate coin + block grabs against the exact same layout the client renders.
- *
- * The course is 240 tiles wide (six screens) and mirrored around the middle.
- * Each player starts at an outer end and can explore toward the centre; the
- * mirrored layout keeps the two halves equally generous.
+ * Everything here is deterministic and side-effect-free so the server can validate
+ * coin + block grabs against the exact same layout the client renders.
  */
 
 export const TILE = 32;
@@ -51,6 +47,31 @@ export const POWER_TYPES = {
     blurb: 'Adds one extra jump in the air.',
   },
 };
+
+export const DEFAULT_LEVEL_ID = 'golden-gulch';
+export const LEVELS = {
+  'golden-gulch': {
+    id: 'golden-gulch',
+    name: 'Golden Gulch',
+    short: 'Mirrored meadow run',
+    description:
+      'Long mirrored meadow course with coin shelves, pipes, springs, and grumps.',
+    theme: 'meadow',
+  },
+  'thrilling-spine': {
+    id: 'thrilling-spine',
+    name: 'Thrilling Spine',
+    short: 'Runaway mine coaster',
+    description:
+      'A fast mine cart over a bottomless cavern. Leap for coin arcs and throw your rival off the ride.',
+    theme: 'mine',
+  },
+};
+export const LEVEL_LIST = Object.values(LEVELS);
+
+export function normalizeLevelId(value) {
+  return typeof value === 'string' && LEVELS[value] ? value : DEFAULT_LEVEL_ID;
+}
 
 /*
  * Tile legend
@@ -240,8 +261,8 @@ const LEFT_POWERUPS = [
   { tx: CORE_START_COL + 27, ty: 7, type: 'doubleJump' },
 ];
 
-/** Built level data: tiles, coins, coin blocks, power-ups, springs and patrols. */
-export function buildLevel() {
+/** Built Golden Gulch: tiles, coins, coin blocks, power-ups, springs and patrols. */
+function buildGoldenGulch() {
   const tiles = MAP.map((row, y) => {
     if (row.length !== COLS) {
       throw new Error(`Level row ${y} is ${row.length} columns, expected ${COLS}`);
@@ -333,17 +354,84 @@ export function buildLevel() {
   }));
 
   return {
+    id: 'golden-gulch',
+    name: LEVELS['golden-gulch'].name,
+    theme: LEVELS['golden-gulch'].theme,
     tiles,
     coins,
     blocks,
     powerups,
     springs,
     enemies,
+    spawns: SPAWNS,
+    coaster: null,
     coinById: new Map(coins.map((c) => [c.id, c])),
     blockById: new Map(blocks.map((b) => [b.id, b])),
     powerupById: new Map(powerups.map((p) => [p.id, p])),
     powerupByBlockId: new Map(powerups.map((p) => [p.blockId, p])),
   };
+}
+
+/**
+ * Thrilling Spine: a bottomless mine cavern with a single fast, rideable cart.
+ * The cart is the only platform, so a throw over the side is a real setback.
+ */
+function buildThrillingSpine() {
+  const tiles = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => '.'));
+  const coaster = {
+    id: 'spine-coaster',
+    x: 240,
+    y: 10 * TILE,
+    w: 208,
+    h: 18,
+    minX: 240,
+    maxX: WIDTH - 240 - 208,
+    speed: 410,
+  };
+  const spawns = [
+    { x: coaster.x + 28, y: coaster.y - PLAYER.h },
+    { x: coaster.x + coaster.w - 28 - PLAYER.w, y: coaster.y - PLAYER.h },
+  ];
+
+  const coins = [];
+  const addCoin = (x, y) => {
+    coins.push({
+      id: `c${coins.length}`,
+      tx: Math.floor(x / TILE),
+      ty: Math.floor(y / TILE),
+      x,
+      y,
+    });
+  };
+  for (let base = coaster.minX + 140; base <= coaster.maxX + coaster.w - 140; base += 170) {
+    for (let i = 0; i < 5; i++) {
+      addCoin(base + i * 32, coaster.y - 56 - Math.sin(((i + 1) / 6) * Math.PI) * 64);
+    }
+  }
+
+  return {
+    id: 'thrilling-spine',
+    name: LEVELS['thrilling-spine'].name,
+    theme: LEVELS['thrilling-spine'].theme,
+    tiles,
+    coins,
+    blocks: [],
+    powerups: [],
+    springs: [],
+    enemies: [],
+    spawns,
+    coaster,
+    coinById: new Map(coins.map((c) => [c.id, c])),
+    blockById: new Map(),
+    powerupById: new Map(),
+    powerupByBlockId: new Map(),
+  };
+}
+
+export function buildLevel(levelId = DEFAULT_LEVEL_ID) {
+  return normalizeLevelId(levelId) === 'thrilling-spine'
+    ? buildThrillingSpine()
+    : buildGoldenGulch();
 }
 
 /** Is the tile at tx/ty solid? Outside the map counts as empty. */

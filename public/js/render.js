@@ -91,6 +91,11 @@ export class Renderer {
     this.resize();
   }
 
+  destroy() {
+    window.removeEventListener('resize', this.resize);
+    this.observer?.disconnect();
+  }
+
   resize() {
     const rect = this.canvas.getBoundingClientRect();
     const cssWidth = rect.width || VIEW_WIDTH;
@@ -110,6 +115,8 @@ export class Renderer {
   // -------------------------------------------------------------------------
 
   buildBackdrop() {
+    if (this.level.theme === 'mine') return this.buildMineBackdrop();
+
     const canvas = document.createElement('canvas');
     canvas.width = WIDTH;
     canvas.height = HEIGHT;
@@ -200,6 +207,210 @@ export class Renderer {
     }
 
     return canvas;
+  }
+
+  buildMineBackdrop() {
+    const canvas = document.createElement('canvas');
+    canvas.width = WIDTH;
+    canvas.height = HEIGHT;
+    const g = canvas.getContext('2d');
+
+    const cave = g.createLinearGradient(0, 0, 0, HEIGHT);
+    cave.addColorStop(0, '#120d1c');
+    cave.addColorStop(0.3, '#27162f');
+    cave.addColorStop(0.58, '#4a2940');
+    cave.addColorStop(0.82, '#2a1725');
+    cave.addColorStop(1, '#100b12');
+    g.fillStyle = cave;
+    g.fillRect(0, 0, WIDTH, HEIGHT);
+
+    // Warm pockets of lantern light keep the long cavern from going flat.
+    for (let x = 180; x < WIDTH; x += 540) {
+      const glow = g.createRadialGradient(x, 300, 20, x, 300, 220);
+      glow.addColorStop(0, 'rgba(255, 155, 92, 0.16)');
+      glow.addColorStop(0.55, 'rgba(204, 74, 118, 0.08)');
+      glow.addColorStop(1, 'rgba(20, 8, 22, 0)');
+      g.fillStyle = glow;
+      g.fillRect(x - 230, 70, 460, 430);
+    }
+
+    // Stalactites and stalagmites.
+    for (let x = 0; x < WIDTH; x += 58) {
+      const h = 24 + hash(x, 11) * 58;
+      g.fillStyle = x % 116 === 0 ? '#1b1124' : '#21142b';
+      g.beginPath();
+      g.moveTo(x, 0);
+      g.lineTo(x + 34, 0);
+      g.lineTo(x + 17, h);
+      g.closePath();
+      g.fill();
+    }
+    for (let x = 28; x < WIDTH; x += 74) {
+      const h = 20 + hash(x, 31) * 50;
+      g.fillStyle = '#180e1d';
+      g.beginPath();
+      g.moveTo(x, HEIGHT);
+      g.lineTo(x + 36, HEIGHT);
+      g.lineTo(x + 18, HEIGHT - h);
+      g.closePath();
+      g.fill();
+    }
+
+    // Crystals in the rock face.
+    for (let x = 94; x < WIDTH; x += 192) {
+      const y = 170 + hash(x, 5) * 220;
+      const color = x % 384 === 94 ? '#7ef0ff' : '#ff8bd4';
+      g.save();
+      g.globalAlpha = 0.38;
+      g.fillStyle = color;
+      g.beginPath();
+      g.moveTo(x, y - 14);
+      g.lineTo(x + 8, y);
+      g.lineTo(x, y + 16);
+      g.lineTo(x - 8, y);
+      g.closePath();
+      g.fill();
+      g.restore();
+      g.fillStyle = 'rgba(255, 255, 255, 0.18)';
+      g.fillRect(x - 1, y - 10, 2, 12);
+    }
+
+    // A faint haze over the drop.
+    const haze = g.createLinearGradient(0, 360, 0, HEIGHT);
+    haze.addColorStop(0, 'rgba(255, 143, 176, 0)');
+    haze.addColorStop(1, 'rgba(255, 143, 176, 0.08)');
+    g.fillStyle = haze;
+    g.fillRect(0, 360, WIDTH, HEIGHT - 360);
+
+    this.drawCoasterTrack(g);
+
+    const vignette = g.createLinearGradient(0, 0, 0, HEIGHT);
+    vignette.addColorStop(0, 'rgba(0, 0, 0, 0.4)');
+    vignette.addColorStop(0.22, 'rgba(0, 0, 0, 0)');
+    vignette.addColorStop(0.8, 'rgba(0, 0, 0, 0)');
+    vignette.addColorStop(1, 'rgba(0, 0, 0, 0.5)');
+    g.fillStyle = vignette;
+    g.fillRect(0, 0, WIDTH, HEIGHT);
+
+    return canvas;
+  }
+
+  drawCoasterTrack(g) {
+    const coaster = this.level.coaster;
+    if (!coaster) return;
+    const y = coaster.y + coaster.h + 8;
+    const left = coaster.minX - 100;
+    const right = coaster.maxX + coaster.w + 100;
+
+    g.save();
+    g.lineCap = 'round';
+    g.strokeStyle = 'rgba(255, 167, 94, 0.14)';
+    g.lineWidth = 14;
+    g.beginPath();
+    g.moveTo(left, y);
+    g.lineTo(right, y);
+    g.stroke();
+
+    g.strokeStyle = '#45303f';
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(left, y);
+    g.lineTo(right, y);
+    g.stroke();
+
+    g.strokeStyle = '#6f5364';
+    g.lineWidth = 2;
+    for (let x = left; x <= right; x += 30) {
+      g.beginPath();
+      g.moveTo(x, y - 6);
+      g.lineTo(x + 9, y + 9);
+      g.stroke();
+    }
+
+    g.strokeStyle = '#cfdbe8';
+    g.lineWidth = 2.2;
+    g.beginPath();
+    g.moveTo(left, y - 5);
+    g.lineTo(right, y - 5);
+    g.moveTo(left, y + 3);
+    g.lineTo(right, y + 3);
+    g.stroke();
+
+    g.strokeStyle = 'rgba(255, 255, 255, 0.32)';
+    g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(left, y - 5);
+    g.lineTo(right, y - 5);
+    g.stroke();
+    g.restore();
+  }
+
+  drawCoaster(ctx, game) {
+    const coaster = game.coaster;
+    if (!coaster) return;
+    const { x, y, w, h } = coaster;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(x + w / 2, y + h + 17, w * 0.48, 8, 0, 0, TAU);
+    ctx.fill();
+
+    const body = ctx.createLinearGradient(0, y, 0, y + h);
+    body.addColorStop(0, '#c76a43');
+    body.addColorStop(0.45, '#8c3d2c');
+    body.addColorStop(1, '#3d1b20');
+    ctx.fillStyle = body;
+    roundedPath(ctx, x, y, w, h, 6);
+    ctx.fill();
+    ctx.strokeStyle = '#2a1118';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // Planks along the side of the cart.
+    ctx.strokeStyle = 'rgba(255, 197, 126, 0.22)';
+    ctx.lineWidth = 1.5;
+    for (let px = x + 16; px < x + w - 10; px += 24) {
+      ctx.beginPath();
+      ctx.moveTo(px, y + 3);
+      ctx.lineTo(px, y + h - 3);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+    roundedPath(ctx, x + 6, y + 2, w - 12, 4, 2);
+    ctx.fill();
+
+    // Headlamp and its glow face the direction of travel.
+    const front = coaster.dir >= 0 ? x + w - 14 : x + 14;
+    const lamp = ctx.createRadialGradient(front, y + 7, 1, front, y + 7, 34);
+    lamp.addColorStop(0, 'rgba(255, 238, 173, 0.75)');
+    lamp.addColorStop(1, 'rgba(255, 238, 173, 0)');
+    ctx.fillStyle = lamp;
+    ctx.beginPath();
+    ctx.arc(front, y + 7, 34, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#ffe8a0';
+    ctx.beginPath();
+    ctx.arc(front, y + 7, 4.5, 0, TAU);
+    ctx.fill();
+
+    // Wheels sit just above the rails.
+    for (const wheelX of [x + 32, x + w - 32]) {
+      ctx.fillStyle = '#1b1118';
+      ctx.beginPath();
+      ctx.arc(wheelX, y + h + 7, 9, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = '#6c5866';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#a58a94';
+      ctx.beginPath();
+      ctx.arc(wheelX, y + h + 7, 3, 0, TAU);
+      ctx.fill();
+    }
+
+    ctx.restore();
   }
 
   drawCloud(g, x, y, scale, alpha) {
@@ -369,7 +580,7 @@ export class Renderer {
 
     const cameraX = Math.max(0, Math.min(WIDTH - VIEW_WIDTH, game.cameraX || 0));
     ctx.drawImage(this.backdrop, cameraX, 0, VIEW_WIDTH, HEIGHT, 0, 0, VIEW_WIDTH, HEIGHT);
-    this.drawSun(ctx);
+    if (this.level.theme !== 'mine') this.drawSun(ctx);
     ctx.translate(-cameraX, 0);
 
     this.drawSprings(ctx, game);
@@ -377,6 +588,7 @@ export class Renderer {
     this.drawCoins(ctx, game);
     this.drawPowerups(ctx, game);
     this.drawEnemies(ctx, game);
+    this.drawCoaster(ctx, game);
     this.drawPlayers(ctx, game);
     this.drawParticles(ctx, game);
     this.drawPopups(ctx, game);
