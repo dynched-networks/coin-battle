@@ -31,7 +31,6 @@
             </svg>
             <span id="pad-status-text">Controller connected</span>
           </span>
-          <span class="pill-live"><i></i> Online rooms</span>
           <button class="link-btn" id="btn-sound" type="button" aria-pressed="false">Sound: on</button>
           <button class="link-btn" id="btn-help" type="button">How to play</button>
         </div>
@@ -42,23 +41,15 @@
         <section id="view-home" class="view">
           <div class="hero">
             <div class="hero-copy">
-              <p class="eyebrow"><span class="spark"></span> Two players · two courses · your rules</p>
               <h1>Grab the gold.<br /><em>Beat your rival.</em></h1>
-                              <p class="lede">
-                A browser coin battle for two people, anywhere. Host a room, pick a course, set the
-                coin goal and timer, then race across Golden Gulch or the bone-coaster Thrilling Spine.
+              <p class="lede">
+                A two-player coin battle in your browser. Host a room, pick a course, and race a
+                friend across Golden Gulch or the bone-coaster Thrilling Spine.
               </p>
-
-              <ol class="facts">
-                <li><span class="fact-num">1</span><div><strong>Host a battle</strong><p>You get a 4-letter code and an invite link.</p></div></li>
-                <li><span class="fact-num">2</span><div><strong>Ready up</strong><p>Both players hit ready, the host starts the round.</p></div></li>
-                <li><span class="fact-num">3</span><div><strong>Hit the goal</strong><p>First to the coin target wins; if time runs out, the biggest pile does.</p></div></li>
-              </ol>
 
               <div class="control-strip" aria-label="Controls">
                 <span class="key-group"><span class="key">A</span><span class="key">D</span><span class="key-label">move</span></span>
                 <span class="key-group"><span class="key wide">space</span><span class="key-label">jump</span></span>
-                <span class="key-group"><span class="key">W</span><span class="key-label">also jump</span></span>
                 <span class="key-group"><span class="key">E</span><span class="key-label">grab / throw</span></span>
               </div>
             </div>
@@ -133,9 +124,10 @@
                   </label>
                 </div>
                 <button class="btn primary big" id="btn-create" type="button">Host a battle</button>
-                <p class="micro">No account, no download. Just a room code.</p>
-                <div class="divider"><span>or</span></div>
-                <button class="btn ghost" id="btn-solo" type="button">Practice solo</button>
+                <div class="play-foot">
+                  <button class="link-btn subtle" id="btn-solo" type="button">Practice solo</button>
+                  <span class="micro">No account needed</span>
+                </div>
               </div>
 
               <div class="tab-panel hidden" id="panel-join">
@@ -161,12 +153,6 @@
             </div>
           </div>
 
-          <div class="home-gallery" aria-hidden="true">
-            <div class="gallery-tile tile-coins"><span class="coin-big"></span><span class="coin-big small"></span></div>
-            <div class="gallery-tile tile-block"><span>?</span></div>
-            <div class="gallery-tile tile-pipe"></div>
-            <p class="gallery-note">Golden Gulch &amp; Thrilling Spine · two courses built for two</p>
-          </div>
         </section>
 
         <!-- ============================ ROOM ============================ -->
@@ -245,7 +231,6 @@
 
       <footer class="footer">
         <p>Fan-made tribute with original art and code. Not affiliated with Nintendo.</p>
-        <p class="micro">Golden Gulch &amp; Thrilling Spine · <span data-app-version></span></p>
       </footer>
     </div>
 

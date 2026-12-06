@@ -1,6 +1,6 @@
 {
   "name": "clanker-coin",
-  "version": "0.1.13",
+  "version": "0.1.14",
   "private": true,
   "description": "Clanker Coin: a two-player, browser-based coin battle platformer with online rooms.",
   "type": "module",

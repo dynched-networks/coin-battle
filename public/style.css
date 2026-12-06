@@ -107,6 +107,7 @@ body::after {
   letter-spacing: 0.02em;
   text-transform: uppercase;
   font-size: 18px;
+  white-space: nowrap;
 }
 
 .brand-mark {
@@ -146,30 +147,6 @@ body::after {
   display: flex;
   align-items: center;
   gap: 18px;
-}
-
-.pill-live {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #b8f5e8;
-  background: rgba(46, 196, 182, 0.1);
-  border: 1px solid rgba(46, 196, 182, 0.28);
-  padding: 6px 11px;
-  border-radius: 999px;
-}
-
-.pill-live i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #48e3c2;
-  box-shadow: 0 0 0 4px rgba(72, 227, 194, 0.16);
-  animation: pulse 2.4s infinite;
 }
 
 .pill-pad {
@@ -216,6 +193,7 @@ body::after {
   font-weight: 700;
   cursor: pointer;
   text-decoration: none;
+  white-space: nowrap;
   border-bottom: 1px dashed transparent;
   transition: color 0.15s, border-color 0.15s;
 }
@@ -294,49 +272,6 @@ h1 em {
   max-width: 52ch;
   color: var(--muted);
   font-size: clamp(15px, 1.35vw, 17.5px);
-}
-
-.facts {
-  list-style: none;
-  margin: 28px 0 0;
-  padding: 0;
-  display: grid;
-  gap: 13px;
-  max-width: 480px;
-}
-
-.facts li {
-  display: flex;
-  gap: 14px;
-  align-items: flex-start;
-}
-
-.fact-num {
-  flex: 0 0 auto;
-  width: 27px;
-  height: 27px;
-  border-radius: 9px;
-  display: grid;
-  place-items: center;
-  font-size: 13px;
-  font-weight: 900;
-  color: #2d2003;
-  background: linear-gradient(180deg, #ffe083, #f3bb38);
-  border: 1px solid #ae7712;
-  margin-top: 1px;
-  box-shadow: 0 3px 0 rgba(120, 78, 5, 0.5);
-}
-
-.facts strong {
-  display: block;
-  font-size: 14.5px;
-  letter-spacing: 0.01em;
-}
-
-.facts p {
-  margin: 1px 0 0;
-  font-size: 13.5px;
-  color: var(--muted);
 }
 
 .control-strip {
@@ -541,6 +476,14 @@ input:focus {
 .tab-panel {
   display: grid;
   gap: 10px;
+}
+
+.play-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 2px;
 }
 
 .open-rooms {
@@ -877,26 +820,6 @@ input:focus {
   height: 44px;
 }
 
-.divider {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
-  margin: 2px 0;
-}
-
-.divider::before,
-.divider::after {
-  content: "";
-  height: 1px;
-  flex: 1;
-  background: var(--line);
-}
-
 /* ---------- Buttons ---------- */
 
 .btn {
@@ -1016,104 +939,6 @@ input:focus {
   color: #ff9f9f;
   font-size: 13px;
   font-weight: 700;
-}
-
-/* ---------- Home gallery ---------- */
-
-.home-gallery {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  margin-top: 26px;
-}
-
-.gallery-tile {
-  position: relative;
-  height: 104px;
-  border-radius: 16px;
-  border: 1px solid var(--line);
-  overflow: hidden;
-  background: linear-gradient(180deg, #0f2036, #0a1524);
-}
-
-.gallery-note {
-  grid-column: 1 / -1;
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-  letter-spacing: 0.04em;
-}
-
-.tile-coins {
-  background: linear-gradient(180deg, #143152, #0d1d33);
-}
-
-.coin-big {
-  position: absolute;
-  left: 22%;
-  top: 28%;
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 28%, #fff5c4, #ffcf4d 48%, #d49a1f);
-  border: 4px solid #966410;
-  box-shadow: 0 8px 0 rgba(0, 0, 0, 0.25), inset 0 0 0 4px #f2b62d;
-  animation: bob 3.2s ease-in-out infinite;
-}
-
-.coin-big.small {
-  left: 58%;
-  top: 46%;
-  width: 34px;
-  height: 34px;
-  border-width: 3px;
-  animation-delay: 0.6s;
-}
-
-@keyframes bob {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-6px); }
-}
-
-.tile-block {
-  display: grid;
-  place-items: center;
-  background: radial-gradient(circle at 50% 120%, rgba(255, 207, 77, 0.18), transparent 65%), #0d1a2b;
-}
-
-.tile-block span {
-  width: 56px;
-  height: 56px;
-  display: grid;
-  place-items: center;
-  border-radius: 10px;
-  background: linear-gradient(180deg, #ffe17e, #f0b32b);
-  border: 3px solid #8a5610;
-  color: #7a4a0c;
-  font-size: 30px;
-  font-weight: 900;
-  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.45), 0 8px 0 rgba(0, 0, 0, 0.3);
-  animation: bob 3.2s ease-in-out infinite 0.3s;
-}
-
-.tile-pipe {
-  background:
-    radial-gradient(circle at 20% 10%, rgba(120, 255, 170, 0.15), transparent 55%),
-    linear-gradient(180deg, #0d2036, #0a1524);
-}
-
-.tile-pipe::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: -14px;
-  width: 66px;
-  height: 100px;
-  transform: translateX(-50%);
-  border-radius: 10px 10px 0 0;
-  background: linear-gradient(90deg, #3c9b48, #6bdb74 30%, #3c9b48 78%, #24702d);
-  border: 3px solid #17461e;
-  box-shadow: inset 0 12px 0 #79e282, inset 0 14px 0 #17461e;
 }
 
 /* ---------- Room / stage ---------- */
@@ -2043,15 +1868,23 @@ body.touch-mode.touch-active .footer {
   .play-card {
     max-width: 480px;
   }
-
-  .home-gallery {
-    grid-template-columns: repeat(3, 1fr);
-  }
 }
 
 @media (max-width: 720px) {
-  .pill-live {
+  .brand-version {
     display: none;
+  }
+
+  .topbar {
+    gap: 10px;
+  }
+
+  .top-actions {
+    gap: 12px;
+  }
+
+  .hero {
+    padding-top: 20px;
   }
 
   .pill-pad #pad-status-text {
@@ -2065,10 +1898,6 @@ body.touch-mode.touch-active .footer {
 
   .brand-name {
     font-size: 16px;
-  }
-
-  .facts {
-    gap: 11px;
   }
 
   .hud {
@@ -2140,14 +1969,6 @@ body.touch-mode.touch-active .footer {
   .code-row {
     gap: 10px;
   }
-
-  .home-gallery {
-    height: auto;
-  }
-
-  .gallery-tile {
-    height: 84px;
-  }
 }
 
 @media (max-width: 480px) {
@@ -2161,6 +1982,14 @@ body.touch-mode.touch-active .footer {
 
   .hazard-choices {
     grid-template-columns: 1fr;
+  }
+
+  .control-strip {
+    gap: 10px;
+  }
+
+  .key-label {
+    letter-spacing: 0.06em;
   }
 
   h1 {
@@ -2179,31 +2008,12 @@ body.touch-mode.touch-active .footer {
     flex-direction: column;
   }
 
-  .home-gallery {
-    grid-template-columns: repeat(3, 1fr);
+  .top-actions {
     gap: 8px;
   }
 
-  .coin-big {
-    width: 38px;
-    height: 38px;
-    left: 14%;
-  }
-
-  .coin-big.small {
-    width: 26px;
-    height: 26px;
-  }
-
-  .tile-block span {
-    width: 42px;
-    height: 42px;
-    font-size: 22px;
-  }
-
-  .tile-pipe::before {
-    width: 46px;
-    height: 76px;
+  .top-actions .link-btn {
+    font-size: 13px;
   }
 }
 
