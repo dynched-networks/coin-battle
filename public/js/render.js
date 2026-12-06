@@ -512,13 +512,15 @@ export class Renderer {
   }
 
   drawPowerups(ctx, game) {
-    const now = game.time;
+    const now = performance.now();
     for (const power of game.powerupsArr) {
       if (power.taken) continue;
       const meta = POWER_TYPES[power.type] || { color: '#ffd75e', short: '?' };
-      const bob = Math.sin(now * 2.1 + power.phase) * 3;
+      const emerge = power.revealAt ? Math.min(1, (now - power.revealAt) / 280) : 1;
+      const lift = 1 - Math.pow(1 - emerge, 3);
+      const bob = Math.sin(game.time * 2.1 + power.phase) * 3 * lift;
       const x = power.x;
-      const y = power.y + bob;
+      const y = power.y + (1 - lift) * ((power.blockY ?? power.y) - power.y) + bob;
 
       ctx.save();
       ctx.globalAlpha = 0.2;

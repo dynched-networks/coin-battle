@@ -9,6 +9,7 @@ import {
   PLAYER,
   TILE,
   ENEMY_W,
+  ENEMY_H,
   isSolidAt,
 } from '../shared/level.js';
 
@@ -38,7 +39,7 @@ test('spawns both players on clear, solid ground', () => {
   }
 });
 
-test('keeps coins, power-ups and blocks mirrored and out of solids', () => {
+test('keeps pickups mirrored and power-ups inside ? blocks', () => {
   assert.equal(level.coins.length, 120);
   assert.equal(new Set(level.coins.map((coin) => coin.id)).size, level.coins.length);
   for (const coin of level.coins) {
@@ -57,8 +58,20 @@ test('keeps coins, power-ups and blocks mirrored and out of solids', () => {
     ['doubleJump', 'shield', 'sprint']
   );
   assert.equal(new Set(level.powerups.map((power) => power.id)).size, level.powerups.length);
+  assert.equal(level.powerupByBlockId.size, level.powerups.length);
   for (const power of level.powerups) {
-    assert.equal(isSolidAt(level, power.tx, power.ty), false, `power-up ${power.id} is reachable`);
+    assert.equal(level.tiles[power.ty][power.tx], '?', `power-up ${power.id} sits in a ? block`);
+    const block = level.blockById.get(power.blockId);
+    assert.ok(block, `power-up ${power.id} has a matching block`);
+    assert.equal(block.tx, power.tx);
+    assert.equal(block.ty, power.ty);
+    assert.equal(power.x, power.tx * TILE + TILE / 2);
+    assert.ok(power.y < power.blockY, `power-up ${power.id} releases above its block`);
+    assert.equal(
+      isSolidAt(level, power.tx, power.ty - 1),
+      false,
+      `power-up ${power.id} releases into clear air`
+    );
   }
   for (let i = 0; i < level.powerups.length; i += 2) {
     const left = level.powerups[i];
@@ -80,7 +93,7 @@ test('keeps coins, power-ups and blocks mirrored and out of solids', () => {
   }
 });
 
-test('has pits and mirrored enemy patrols', () => {
+test('has pits and unobstructed mirrored enemy patrols', () => {
   let pitColumns = 0;
   for (let tx = 0; tx < COLS; tx++) {
     if (level.tiles[14][tx] === '.' && level.tiles[15][tx] === '.') pitColumns += 1;
@@ -93,5 +106,25 @@ test('has pits and mirrored enemy patrols', () => {
     assert.ok(enemy.startX >= enemy.minX);
     assert.ok(enemy.startX + ENEMY_W <= enemy.maxX);
     assert.ok(enemy.top > 0 && enemy.top <= 14 * TILE);
+
+    const topTy = enemy.top / TILE;
+    assert.equal(Number.isInteger(topTy), true);
+    const bodyTop = Math.floor((enemy.top - ENEMY_H) / TILE);
+    const firstTx = Math.floor(enemy.minX / TILE);
+    const lastTx = Math.floor((enemy.maxX - 1) / TILE);
+    for (let tx = firstTx; tx <= lastTx; tx++) {
+      assert.equal(
+        isSolidAt(level, tx, topTy),
+        true,
+        `enemy ${enemy.id} has floor beneath its patrol at tile ${tx},${topTy}`
+      );
+      for (let ty = bodyTop; ty < topTy; ty++) {
+        assert.equal(
+          isSolidAt(level, tx, ty),
+          false,
+          `enemy ${enemy.id} intersects solid tile ${tx},${ty}`
+        );
+      }
+    }
   }
 });

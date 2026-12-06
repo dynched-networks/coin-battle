@@ -211,7 +211,7 @@ function roomMessage(room) {
 
 function resetWorld(room) {
   for (const coin of level.coins) room.coinState.set(coin.id, null);
-  for (const power of level.powerups) room.powerState.set(power.id, null);
+  for (const power of level.powerups) room.powerState.set(power.id, 'hidden');
   room.blockUse.clear();
   room.carryUntil = 0;
 }
@@ -437,7 +437,7 @@ function handlePick(room, player, msg) {
   if (kind === 'power') {
     const power = level.powerupById.get(id);
     if (!power) return;
-    if (room.powerState.get(id) !== null) {
+    if (room.powerState.get(id) !== 'available') {
       send(player.ws, { t: 'deny', kind, id });
       return;
     }
@@ -497,6 +497,19 @@ function handlePick(room, player, msg) {
   }
   room.blockUse.set(key, now);
   player.score += BLOCK_REWARD;
+
+  const power = level.powerupByBlockId.get(block.id);
+  let released = null;
+  if (power && room.powerState.get(power.id) === 'hidden') {
+    room.powerState.set(power.id, 'available');
+    released = {
+      id: power.id,
+      blockId: power.blockId,
+      type: power.type,
+      durationMs: power.durationMs,
+    };
+  }
+
   broadcast(room, {
     t: 'take',
     kind,
@@ -504,6 +517,7 @@ function handlePick(room, player, msg) {
     by: player.id,
     reward: BLOCK_REWARD,
     scores: scoresOf(room),
+    ...(released ? { power: released } : {}),
     serverNow: now,
   });
 }
@@ -730,8 +744,8 @@ const ticker = setInterval(() => {
 
     const respawnedPowers = [];
     for (const [id, takenAt] of room.powerState) {
-      if (takenAt !== null && now - takenAt >= POWER_RESPAWN_MS) {
-        room.powerState.set(id, null);
+      if (typeof takenAt === 'number' && now - takenAt >= POWER_RESPAWN_MS) {
+        room.powerState.set(id, 'hidden');
         respawnedPowers.push(id);
       }
     }

@@ -144,7 +144,7 @@ async function stopServer(child) {
   });
 }
 
-test('server grab rules enforce distance, throwing and the carry timeout', { timeout: 30000 }, async (t) => {
+test('server rules enforce grabs, power-up blocks and the carry timeout', { timeout: 30000 }, async (t) => {
   let server;
   const clients = [];
 
@@ -212,6 +212,31 @@ test('server grab rules enforce distance, throwing and the carry timeout', { tim
       assert.equal(thrown.vx, 560);
       assert.equal(thrown.vy, -430);
       assert.equal((await guest.waitFor('thrown')).reason, 'throw');
+    });
+
+    await t.test('releases a power-up from a ? block and grants it on pickup', async () => {
+      host.clear();
+      guest.clear();
+      sendPosition(host, 321, 260);
+      await delay(100);
+
+      host.send({ t: 'pick', kind: 'block', id: 'b10-7' });
+      const block = await host.waitFor(
+        'take',
+        (message) => message.kind === 'block' && message.id === 'b10-7'
+      );
+      assert.equal(block.reward, 3);
+      assert.equal(block.power.id, 'p0');
+      assert.equal(block.power.blockId, 'b10-7');
+      assert.equal(block.power.type, 'sprint');
+
+      host.send({ t: 'pick', kind: 'power', id: 'p0' });
+      const power = await host.waitFor(
+        'take',
+        (message) => message.kind === 'power' && message.id === 'p0'
+      );
+      assert.equal(power.by, hostJoined.youId);
+      assert.equal(power.type, 'sprint');
     });
 
     await t.test('releases a carried rival after five seconds', async () => {

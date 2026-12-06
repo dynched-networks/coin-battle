@@ -70,6 +70,7 @@ export const POWER_TYPES = {
  * centre meets itself across the seam.
  */
 const SECTION_COLS = 40;
+const CORE_START_COL = SECTION_COLS * 2;
 
 const blankSection = () =>
   Array.from({ length: ROWS }, () => Array.from({ length: SECTION_COLS }, () => '.'));
@@ -209,6 +210,7 @@ export const isSolidChar = (ch) => SOLID_TILES.has(ch);
 
 export const PLAYER = { w: 30, h: 48 };
 export const ENEMY_W = 26;
+export const ENEMY_H = 24;
 
 export const SPAWNS = [
   { x: 48, y: 14 * TILE - PLAYER.h },
@@ -224,17 +226,18 @@ const LEFT_ENEMIES = [
   { minX: 48 * TILE + 10, maxX: 54 * TILE - 10, top: 11 * TILE, startX: 49 * TILE, dir: -1, speed: 42 },
   { minX: 62 * TILE + 10, maxX: 69 * TILE - 10, top: 14 * TILE, startX: 64 * TILE, dir: 1, speed: 52 },
   { minX: 75 * TILE + 10, maxX: 79 * TILE - 10, top: 11 * TILE, startX: 76 * TILE, dir: -1, speed: 44 },
-  { minX: 11 * TILE + 10, maxX: 21 * TILE - 10, top: 14 * TILE, startX: 13 * TILE, dir: 1, speed: 50 },
-  { minX: 12 * TILE + 10, maxX: 17 * TILE - 10, top: 10 * TILE, startX: 14 * TILE, dir: -1, speed: 42 },
-  { minX: 25 * TILE + 10, maxX: 39 * TILE - 10, top: 14 * TILE, startX: 28 * TILE, dir: -1, speed: 52 },
-  { minX: 33 * TILE + 10, maxX: 37 * TILE - 10, top: 9 * TILE, startX: 34 * TILE, dir: 1, speed: 40 },
+  { minX: (CORE_START_COL + 12) * TILE + 10, maxX: (CORE_START_COL + 18) * TILE - 10, top: 14 * TILE, startX: (CORE_START_COL + 13) * TILE, dir: 1, speed: 50 },
+  { minX: (CORE_START_COL + 12) * TILE + 10, maxX: (CORE_START_COL + 17) * TILE - 10, top: 10 * TILE, startX: (CORE_START_COL + 14) * TILE, dir: -1, speed: 42 },
+  { minX: (CORE_START_COL + 25) * TILE + 10, maxX: (CORE_START_COL + 31) * TILE - 10, top: 14 * TILE, startX: (CORE_START_COL + 28) * TILE, dir: -1, speed: 52 },
+  { minX: (CORE_START_COL + 33) * TILE + 10, maxX: (CORE_START_COL + 37) * TILE - 10, top: 9 * TILE, startX: (CORE_START_COL + 34) * TILE, dir: 1, speed: 40 },
 ];
 
-// Power-ups for the left half. Right-half pickups are mirrored in buildLevel().
+// Power-ups for the left half. Each lives in one of the gold ? blocks;
+// right-half pickups are mirrored in buildLevel().
 const LEFT_POWERUPS = [
-  { tx: 11, ty: 9, type: 'sprint' },
-  { tx: 16, ty: 8, type: 'shield' },
-  { tx: 29, ty: 10, type: 'doubleJump' },
+  { tx: 10, ty: 7, type: 'sprint' },
+  { tx: SECTION_COLS + 24, ty: 7, type: 'shield' },
+  { tx: CORE_START_COL + 27, ty: 7, type: 'doubleJump' },
 ];
 
 /** Built level data: tiles, coins, coin blocks, power-ups, springs and patrols. */
@@ -269,14 +272,17 @@ export function buildLevel() {
     const meta = POWER_TYPES[type];
     powerups.push({
       id: `p${powerups.length}`,
+      blockId: `b${tx}-${ty}`,
       tx,
       ty,
       type,
       label: meta.label,
       color: meta.color,
       durationMs: meta.durationMs,
+      blockY: ty * TILE + TILE / 2,
+      // Released item rests just above the ? block.
       x: tx * TILE + TILE / 2,
-      y: ty * TILE + TILE / 2,
+      y: ty * TILE - 24,
     });
   };
   for (const spot of LEFT_POWERUPS) {
@@ -336,6 +342,7 @@ export function buildLevel() {
     coinById: new Map(coins.map((c) => [c.id, c])),
     blockById: new Map(blocks.map((b) => [b.id, b])),
     powerupById: new Map(powerups.map((p) => [p.id, p])),
+    powerupByBlockId: new Map(powerups.map((p) => [p.blockId, p])),
   };
 }
 

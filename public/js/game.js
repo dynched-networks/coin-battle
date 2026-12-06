@@ -8,6 +8,8 @@
  */
 
 import {
+  ENEMY_H,
+  ENEMY_W,
   HEIGHT,
   MATCH_SECONDS,
   PLAYER,
@@ -104,7 +106,8 @@ export class Game {
     this.powerupsArr = this.level.powerups.map((power, index) => ({
       ...power,
       phase: index * 1.7,
-      taken: false,
+      taken: true,
+      revealAt: 0,
     }));
     this.powerups = new Map(this.powerupsArr.map((power) => [power.id, power]));
     this.springs = new Map(
@@ -116,10 +119,10 @@ export class Game {
   resetEnemies() {
     this.enemies = this.level.enemies.map((enemy) => ({
       ...enemy,
-      w: 26,
-      h: 24,
+      w: ENEMY_W,
+      h: ENEMY_H,
       x: enemy.startX,
-      y: enemy.top - 24,
+      y: enemy.top - ENEMY_H,
       dir: enemy.dir,
       squashUntil: 0,
     }));
@@ -235,7 +238,10 @@ export class Game {
       coin.hidden = false;
     }
     for (const block of this.blocks.values()) block.bumpAt = 0;
-    for (const power of this.powerupsArr) power.taken = false;
+    for (const power of this.powerupsArr) {
+      power.taken = true;
+      power.revealAt = 0;
+    }
     for (const spring of this.springs.values()) spring.pressedAt = 0;
     this.resetEnemies();
     for (const player of this.players.values()) {
@@ -312,7 +318,10 @@ export class Game {
       coin.hidden = false;
     }
     for (const block of this.blocks.values()) block.bumpAt = 0;
-    for (const power of this.powerupsArr) power.taken = false;
+    for (const power of this.powerupsArr) {
+      power.taken = true;
+      power.revealAt = 0;
+    }
     for (const spring of this.springs.values()) spring.pressedAt = 0;
     this.resetEnemies();
     for (const player of this.players.values()) this.resetPlayer(player);
@@ -376,6 +385,14 @@ export class Game {
         block.bumpAt = performance.now();
         this.burst(block.x, block.y - 6, '#ffd75e', 10, 170);
       }
+      if (msg.power) {
+        const power = this.powerups.get(msg.power.id);
+        if (power) {
+          power.taken = false;
+          power.revealAt = performance.now();
+          this.burst(power.x, power.y, power.color || '#ffd75e', 8, 130);
+        }
+      }
       const by = this.players.get(msg.by);
       if (block && by) this.popup(block.x, block.y - 28, `+${msg.reward ?? 3}`, by.color);
       if (by && by.id === this.youId) {
@@ -396,8 +413,7 @@ export class Game {
   applyDeny(kind, id) {
     if (kind === 'power') {
       const power = this.powerups.get(id);
-      if (power) {
-        power.taken = false;
+      if (power && !power.taken) {
         this.burst(power.x, power.y, power.color || '#ffd75e', 4, 90);
       }
       return;
@@ -421,8 +437,8 @@ export class Game {
       for (const id of ids) {
         const power = this.powerups.get(id);
         if (!power) continue;
-        power.taken = false;
-        this.burst(power.x, power.y, power.color || '#ffd75e', 9, 120);
+        power.taken = true;
+        power.revealAt = 0;
       }
       return;
     }

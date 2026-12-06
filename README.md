@@ -29,9 +29,9 @@ listens on `0.0.0.0` and respects `PORT`, so `PORT=8080 npm start` works too.
 npm test
 ```
 
-The input mapping, course layout and server grab rules have a regression suite
-using Node's built-in test runner. The server test boots the app on an ephemeral
-port, plays a real two-client match and takes roughly nine seconds.
+The input mapping, course layout, power-up blocks and server grab rules have a
+regression suite using Node's built-in test runner. The server test boots the app
+on an ephemeral port, plays a real two-client match and takes roughly nine seconds.
 
 ## Put it online
 
@@ -113,15 +113,16 @@ your runner as the course scrolls.
   spring routes and the high route.
 - **Gold `?` blocks** pay 3 coins. Each player has their own 8-second cooldown per
   block, so a block is never "used up" for your rival. Thirty-four blocks sit
-  across the course.
+  across the course; six of them hide a power-up.
 - **Ten pit gaps** (five per side) drop you back to the last safe ground. Falling
   costs time, not coins; look for the coin arcs over each pit.
 - **Spring pads** launch you high enough to reach the upper shelves or clear a
   gap. They are solid, so hop onto one rather than running into its side.
-- **Power-ups** float above the route and are mirrored for both players. Sprint
+- **Power-ups** start hidden inside special `?` blocks and are mirrored for both
+  players. Bump one to pop the item out, then jump into it to collect it. Sprint
   boosts speed for 9 seconds, Shield absorbs one grump hit for 12 seconds, and
   Double Jump adds one air jump for 12 seconds. Picking up a new power replaces
-  the old one, and each pickup returns after 18 seconds.
+  the old one, and each item returns to its block 18 seconds after pickup.
 - **The raised centre bridge** is where both halves meet. The `?` blocks above it
   are the riskiest pickups — hop onto a block, then jump for the high coins.
 - **Grumps** patrol the walkways and platforms. Land on one to squash it for a few
