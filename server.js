@@ -26,6 +26,8 @@ import {
   MAX_PLAYERS,
   MATCH_SECONDS,
   PLAYER,
+  POWER_RESPAWN_MS,
+  POWER_TYPES,
   WIDTH,
   HEIGHT,
   buildLevel,
@@ -205,6 +207,7 @@ function roomMessage(room) {
 
 function resetWorld(room) {
   for (const coin of level.coins) room.coinState.set(coin.id, null);
+  for (const power of level.powerups) room.powerState.set(power.id, null);
   room.blockUse.clear();
 }
 
@@ -276,6 +279,7 @@ function handleJoin(ws, msg) {
       endsAt: 0,
       lastTick: 0,
       coinState: new Map(),
+      powerState: new Map(),
       blockUse: new Map(),
     };
     rooms.set(room.code, room);
@@ -408,9 +412,33 @@ function distanceToPlayer(player, entity) {
 function handlePick(room, player, msg) {
   if (room.phase !== 'playing') return;
   const now = Date.now();
-  const kind = msg.kind === 'block' ? 'block' : msg.kind === 'coin' ? 'coin' : null;
+  const kind = ['block', 'coin', 'power'].includes(msg.kind) ? msg.kind : null;
   const id = String(msg.id || '');
   if (!kind) return;
+
+  if (kind === 'power') {
+    const power = level.powerupById.get(id);
+    if (!power) return;
+    if (room.powerState.get(id) !== null) {
+      send(player.ws, { t: 'deny', kind, id });
+      return;
+    }
+    if (distanceToPlayer(player, power) > CLAIM_RADIUS) {
+      send(player.ws, { t: 'deny', kind, id });
+      return;
+    }
+    room.powerState.set(id, now);
+    broadcast(room, {
+      t: 'take',
+      kind,
+      id,
+      by: player.id,
+      type: power.type,
+      durationMs: POWER_TYPES[power.type].durationMs,
+      serverNow: now,
+    });
+    return;
+  }
 
   if (kind === 'coin') {
     const coin = level.coinById.get(id);
@@ -609,7 +637,18 @@ const ticker = setInterval(() => {
       }
     }
     if (respawned.length) {
-      broadcast(room, { t: 'respawn', ids: respawned, serverNow: now });
+      broadcast(room, { t: 'respawn', kind: 'coin', ids: respawned, serverNow: now });
+    }
+
+    const respawnedPowers = [];
+    for (const [id, takenAt] of room.powerState) {
+      if (takenAt !== null && now - takenAt >= POWER_RESPAWN_MS) {
+        room.powerState.set(id, null);
+        respawnedPowers.push(id);
+      }
+    }
+    if (respawnedPowers.length) {
+      broadcast(room, { t: 'respawn', kind: 'power', ids: respawnedPowers, serverNow: now });
     }
 
     if (now >= room.endsAt) {

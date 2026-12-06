@@ -41,7 +41,7 @@
         <section id="view-home" class="view">
           <div class="hero">
             <div class="hero-copy">
-              <p class="eyebrow"><span class="spark"></span> Two players · one course · 90 seconds</p>
+              <p class="eyebrow"><span class="spark"></span> Two players · one course · two minutes</p>
               <h1>Grab the gold.<br /><em>Beat your rival.</em></h1>
               <p class="lede">
                 A browser coin battle for two people, anywhere. Host a room, send the code, and scramble
@@ -118,7 +118,7 @@
                 <span class="hud-score"><span class="coin-mini"></span><b id="hud-left-score">0</b></span>
               </div>
               <div class="hud-clock">
-                <span class="hud-time" id="hud-time">1:30</span>
+                <span class="hud-time" id="hud-time">2:00</span>
                 <span class="clock-track"><i id="clock-fill"></i></span>
               </div>
               <div class="hud-player right" id="hud-right">
@@ -127,6 +127,8 @@
                 <span class="hud-score"><span class="coin-mini"></span><b id="hud-right-score">0</b></span>
               </div>
             </div>
+
+            <div class="power-status hidden" id="power-status" aria-live="polite"></div>
 
             <div class="countdown hidden" id="countdown" aria-hidden="true">
               <span id="countdown-number">3</span>
@@ -213,8 +215,9 @@
         <div class="help-grid">
           <section>
             <h3>The battle</h3>
-            <p>Two players, one course, 90 seconds. The player holding the most coins when the clock hits zero wins the round.</p>
+            <p>Two players, one course, two minutes. The player holding the most coins when the clock hits zero wins the round.</p>
             <p>Coins respawn around Golden Gulch every few seconds. Gold <span class="inline-block">?</span> blocks pay out <strong>+3</strong> to each player on an 8-second cooldown, so they are worth circling back for.</p>
+            <p>Power-ups float above the route: <strong>Sprint</strong> is a speed burst, <strong>Shield</strong> absorbs one grump hit, and <strong>Double Jump</strong> adds an air jump. Power-ups return after 18 seconds; spring pads are always ready.</p>
           </section>
           <section>
             <h3>Controls</h3>
@@ -229,7 +232,7 @@
           </section>
           <section>
             <h3>Course notes</h3>
-            <p>The course is four screens wide and mirrored, with brick shelves, pipe tops, a high route and six pits. Falling into a pit drops you back to the last safe ground, and grumps patrol the walkways: land on them to bounce, touch them and you will be stunned and drop your momentum.</p>
+            <p>The course is six screens wide and mirrored, with brick shelves, pipe tops, spring pads, a high route and ten pits. Falling into a pit drops you back to the last safe ground, and grumps patrol the walkways: land on them to bounce, touch them and you will be stunned and drop your momentum.</p>
           </section>
           <section>
             <h3>Playing far apart</h3>

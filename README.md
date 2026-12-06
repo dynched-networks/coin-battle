@@ -1,7 +1,7 @@
 # Coin Clash — Golden Gulch
 
 A two-player, browser-based coin battle inspired by the Coin Battle mode from
-*Super Mario Bros.*-style games. One long scrolling course, 90 seconds, two
+*Super Mario Bros.*-style games. One long scrolling course, two minutes, two
 people in different locations collecting coins against each other in real time.
 
 No accounts, no downloads for players. Host a room, share a four-letter code (or
@@ -28,7 +28,7 @@ listens on `0.0.0.0` and respects `PORT`, so `PORT=8080 npm start` works too.
 npm test
 ```
 
-The keyboard/gamepad input mapping has a small regression suite using Node's
+The input mapping and course layout have a small regression suite using Node's
 built-in test runner.
 
 ## Put it online
@@ -95,17 +95,26 @@ the browser.
 
 ## The course
 
-Golden Gulch is 160×16 tiles — four screens wide — and mirrored around the
-middle, so both spawns get the same route. Each player starts at an outer end
-and can explore toward the centre; the camera follows your runner as the course
-scrolls.
+Golden Gulch is 240×16 tiles — six screens wide — and mirrored around the
+middle, so both spawns get the same route. It is built from three sections per
+side: an opening run, an inner shelf route and a spring-filled core. Each player
+starts at an outer end and can explore toward the centre; the camera follows
+your runner as the course scrolls.
 
-- **Coins** are worth 1 and respawn seven seconds after pickup. There are eighty
-  of them spread across low ground, brick shelves, pipe tops and the high route.
+- **Coins** are worth 1 and respawn seven seconds after pickup. There are one
+  hundred and twenty of them spread across low ground, brick shelves, pipe tops,
+  spring routes and the high route.
 - **Gold `?` blocks** pay 3 coins. Each player has their own 8-second cooldown per
-  block, so a block is never "used up" for your rival.
-- **Six pit gaps** (three per side) drop you back to the last safe ground. Falling
+  block, so a block is never "used up" for your rival. Thirty-four blocks sit
+  across the course.
+- **Ten pit gaps** (five per side) drop you back to the last safe ground. Falling
   costs time, not coins; look for the coin arcs over each pit.
+- **Spring pads** launch you high enough to reach the upper shelves or clear a
+  gap. They are solid, so hop onto one rather than running into its side.
+- **Power-ups** float above the route and are mirrored for both players. Sprint
+  boosts speed for 9 seconds, Shield absorbs one grump hit for 12 seconds, and
+  Double Jump adds one air jump for 12 seconds. Picking up a new power replaces
+  the old one, and each pickup returns after 18 seconds.
 - **The raised centre bridge** is where both halves meet. The `?` blocks above it
   are the riskiest pickups — hop onto a block, then jump for the high coins.
 - **Grumps** patrol the walkways and platforms. Land on one to squash it for a few
@@ -158,7 +167,7 @@ public/js/net.js     Tiny WebSocket client
 - Server-authoritative enemy positions (they are deterministic-ish clients today)
   so stomps look identical on both screens.
 - Reconnect-within-30-seconds for dropped players.
-- Touch controls for tablets and phones.
+- More course themes, moving platforms and alternate level routes.
 - Sound effects and a music loop.
 
 ---

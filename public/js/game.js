@@ -11,6 +11,7 @@ import {
   HEIGHT,
   MATCH_SECONDS,
   PLAYER,
+  POWER_TYPES,
   SPAWNS,
   TILE,
   VIEW_WIDTH,
@@ -34,6 +35,8 @@ const COYOTE_TIME = 0.09;
 const JUMP_BUFFER = 0.13;
 const STUN_MS = 900;
 const STUN_INVULN_MS = 1500;
+const SPRING_V = -980;
+const SPRINT_MULT = 1.35;
 const MAX_PARTICLES = 260;
 const TAU = Math.PI * 2;
 
@@ -75,6 +78,9 @@ export class Game {
     this.coinsArr = [];
     this.coins = new Map();
     this.blocks = new Map();
+    this.powerupsArr = [];
+    this.powerups = new Map();
+    this.springs = new Map();
     this.enemies = [];
     this.particles = [];
     this.popups = [];
@@ -94,6 +100,15 @@ export class Game {
     this.coins = new Map(this.coinsArr.map((coin) => [coin.id, coin]));
     this.blocks = new Map(
       this.level.blocks.map((block) => [block.id, { ...block, bumpAt: 0 }])
+    );
+    this.powerupsArr = this.level.powerups.map((power, index) => ({
+      ...power,
+      phase: index * 1.7,
+      taken: false,
+    }));
+    this.powerups = new Map(this.powerupsArr.map((power) => [power.id, power]));
+    this.springs = new Map(
+      this.level.springs.map((spring) => [spring.id, { ...spring, pressedAt: 0 }])
     );
     this.resetEnemies();
   }
@@ -159,6 +174,8 @@ export class Game {
           peerFx: 1,
           peerAnim: 'idle',
           blockCooldowns: new Map(),
+          power: null,
+          airJumps: 0,
         };
         this.players.set(info.id, player);
       } else {
@@ -216,6 +233,8 @@ export class Game {
       coin.hidden = false;
     }
     for (const block of this.blocks.values()) block.bumpAt = 0;
+    for (const power of this.powerupsArr) power.taken = false;
+    for (const spring of this.springs.values()) spring.pressedAt = 0;
     this.resetEnemies();
     for (const player of this.players.values()) {
       this.resetPlayer(player);
@@ -247,6 +266,8 @@ export class Game {
     player.safeY = spawn.y;
     player.peerAnim = 'idle';
     player.blockCooldowns.clear();
+    player.power = null;
+    player.airJumps = 0;
     if (player.id === this.youId) this.snapCamera();
   }
 
@@ -287,6 +308,8 @@ export class Game {
       coin.hidden = false;
     }
     for (const block of this.blocks.values()) block.bumpAt = 0;
+    for (const power of this.powerupsArr) power.taken = false;
+    for (const spring of this.springs.values()) spring.pressedAt = 0;
     this.resetEnemies();
     for (const player of this.players.values()) this.resetPlayer(player);
     this.particles.length = 0;
@@ -351,10 +374,23 @@ export class Game {
       const by = this.players.get(msg.by);
       if (block && by) this.popup(block.x, block.y - 28, `+${msg.reward ?? 3}`, by.color);
       if (by && by.id === this.youId) by.blockCooldowns.set(msg.id, performance.now() + 8000);
+    } else if (msg.kind === 'power') {
+      const power = this.powerups.get(msg.id);
+      if (power) power.taken = true;
+      const by = this.players.get(msg.by);
+      if (by) this.grantPower(by, msg.type, msg.durationMs);
     }
   }
 
   applyDeny(kind, id) {
+    if (kind === 'power') {
+      const power = this.powerups.get(id);
+      if (power) {
+        power.taken = false;
+        this.burst(power.x, power.y, power.color || '#ffd75e', 4, 90);
+      }
+      return;
+    }
     if (kind === 'coin') {
       const coin = this.coins.get(id);
       if (coin && !coin.taken) {
@@ -369,7 +405,16 @@ export class Game {
     if (block) this.popup(block.x, block.y - 18, 'not yet', '#b9c7dd');
   }
 
-  applyRespawn(ids) {
+  applyRespawn(kind, ids) {
+    if (kind === 'power') {
+      for (const id of ids) {
+        const power = this.powerups.get(id);
+        if (!power) continue;
+        power.taken = false;
+        this.burst(power.x, power.y, power.color || '#ffd75e', 9, 120);
+      }
+      return;
+    }
     for (const id of ids) {
       const coin = this.coins.get(id);
       if (!coin) continue;
@@ -383,6 +428,23 @@ export class Game {
     this.mode = 'over';
     this.input.clear();
     this.acc = 0;
+  }
+
+  activePower(player, now = performance.now()) {
+    return player?.power && player.power.until > now ? player.power : null;
+  }
+
+  grantPower(player, type, durationMs) {
+    const meta = POWER_TYPES[type];
+    if (!meta) return;
+    const now = performance.now();
+    const duration = Math.max(1000, Number(durationMs) || meta.durationMs);
+    player.power = { type, until: now + duration, durationMs: duration };
+    player.airJumps = type === 'doubleJump' ? 1 : 0;
+    player.squash = Math.max(player.squash, 0.22);
+    const cx = player.x + player.w / 2;
+    this.burst(cx, player.y + player.h / 2, meta.color, 16, 210);
+    this.popup(cx, player.y - 10, meta.label.toUpperCase(), meta.color);
   }
 
   // -------------------------------------------------------------------------
@@ -416,6 +478,22 @@ export class Game {
           color: p.color,
           score: this.scores[p.id] || 0,
         })),
+      powers: (() => {
+        if (this.mode !== 'playing' && this.mode !== 'countdown') return [];
+        const local = this.localPlayer();
+        const active = local ? this.activePower(local) : null;
+        if (!active) return [];
+        const meta = POWER_TYPES[active.type];
+        return [
+          {
+            type: active.type,
+            label: meta?.label || 'Power',
+            color: meta?.color || '#ffd75e',
+            remaining: Math.max(0, active.until - performance.now()),
+            duration: active.durationMs || meta?.durationMs || 0,
+          },
+        ];
+      })(),
     });
   }
 
@@ -444,6 +522,10 @@ export class Game {
         player.stunMs = Math.max(0, player.stunMs - dt * 1000);
       }
       player.squash = Math.max(0, player.squash - dt * 3.2);
+      if (player.power && now >= player.power.until) {
+        player.power = null;
+        player.airJumps = 0;
+      }
     }
 
     this.updateRemote(dt);
@@ -502,6 +584,8 @@ export class Game {
     const now = performance.now();
     const stunned = now < player.stunUntil;
     const direction = stunned ? 0 : (this.input.right ? 1 : 0) - (this.input.left ? 1 : 0);
+    const power = this.activePower(player, now);
+    const sprinting = power?.type === 'sprint';
 
     if (!stunned) {
       if (this.input.takeJump()) player.jumpBuffer = JUMP_BUFFER;
@@ -513,8 +597,9 @@ export class Game {
     else player.coyote = Math.max(0, player.coyote - dt);
 
     if (direction !== 0) {
-      const max = player.grounded ? RUN_MAX : AIR_MAX;
-      const accel = player.grounded ? RUN_ACCEL : AIR_ACCEL;
+      const boost = sprinting ? SPRINT_MULT : 1;
+      const max = (player.grounded ? RUN_MAX : AIR_MAX) * boost;
+      const accel = (player.grounded ? RUN_ACCEL : AIR_ACCEL) * boost;
       player.vx = approach(player.vx, direction * max, accel * dt);
       player.face = direction;
     } else {
@@ -530,6 +615,15 @@ export class Game {
       this.dust(player.x + player.w / 2, player.y + player.h, 4, 0.5);
     }
 
+    if (player.jumpBuffer > 0 && !player.grounded && player.airJumps > 0 && !stunned) {
+      player.vy = JUMP_V * 0.92;
+      player.airJumps -= 1;
+      player.jumpBuffer = 0;
+      player.jumping = true;
+      this.burst(player.x + player.w / 2, player.y + player.h - 4, '#ff9ff3', 10, 160);
+      this.popup(player.x + player.w / 2, player.y - 8, 'double!', '#ffb8f6');
+    }
+
     // Only a jump the player started gets cut short; stomp bounces and stun
     // knockback must keep their full arc even with jump released.
     if (player.jumping && !this.input.jumpHeld && player.vy < JUMP_CUT) {
@@ -543,15 +637,31 @@ export class Game {
     const dy = player.vy * dt;
     const result = this.moveY(player, dy);
     if (dy > 0) {
-      if (result.landed && !player.grounded) {
-        player.squash = Math.min(0.5, fallSpeed / 1900);
-        if (fallSpeed > 420) {
-          this.dust(player.x + player.w / 2, player.y + player.h, 6, 0.9);
-          this.shake = Math.max(this.shake, Math.min(4, fallSpeed / 260));
+      if (result.spring) {
+        const spring = this.springs.get(`s${result.tx}-${result.ty}`);
+        if (spring) spring.pressedAt = now;
+        player.vy = SPRING_V;
+        player.grounded = false;
+        player.jumping = false;
+        player.coyote = 0;
+        player.squash = 0.32;
+        this.burst(player.x + player.w / 2, player.y + player.h, '#b7ff8a', 12, 190);
+        this.popup(player.x + player.w / 2, player.y - 8, 'boing!', '#b7ff8a');
+        this.shake = Math.max(this.shake, 3);
+      } else {
+        if (result.landed && !player.grounded) {
+          player.squash = Math.min(0.5, fallSpeed / 1900);
+          if (fallSpeed > 420) {
+            this.dust(player.x + player.w / 2, player.y + player.h, 6, 0.9);
+            this.shake = Math.max(this.shake, Math.min(4, fallSpeed / 260));
+          }
+        }
+        player.grounded = result.landed;
+        if (player.grounded) {
+          player.jumping = false;
+          player.airJumps = power?.type === 'doubleJump' ? 1 : 0;
         }
       }
-      player.grounded = result.landed;
-      if (player.grounded) player.jumping = false;
     } else if (dy < 0) {
       player.grounded = false;
     }
@@ -571,7 +681,23 @@ export class Game {
     }
 
     this.collectCoins(player);
+    this.collectPowerups(player);
     this.checkEnemies(player);
+
+    if (sprinting && Math.abs(player.vx) > 80 && Math.random() < dt * 22) {
+      this.pushParticle({
+        x: player.x + player.w / 2 - player.face * 12,
+        y: player.y + player.h * 0.6,
+        vx: -player.face * (60 + Math.random() * 50),
+        vy: (Math.random() - 0.5) * 30,
+        life: 0.22,
+        max: 0.22,
+        size: 1.8 + Math.random() * 1.6,
+        color: 'rgba(255, 218, 94, 0.82)',
+        gravity: 0,
+        kind: 'circle',
+      });
+    }
   }
 
   moveX(player, dx) {
@@ -635,7 +761,12 @@ export class Game {
           if (isSolidAt(this.level, tx, ty)) {
             player.y = ty * TILE - player.h;
             player.vy = 0;
-            return { landed: true };
+            return {
+              landed: true,
+              spring: this.level.tiles[ty][tx] === 'S',
+              tx,
+              ty,
+            };
           }
         }
       }
@@ -687,9 +818,23 @@ export class Game {
     }
   }
 
+  collectPowerups(player) {
+    const cx = player.x + player.w / 2;
+    const cy = player.y + player.h / 2;
+    for (const power of this.powerupsArr) {
+      if (power.taken) continue;
+      if (Math.abs(power.x - cx) < player.w / 2 + 18 && Math.abs(power.y - cy) < player.h / 2 + 18) {
+        power.taken = true;
+        this.burst(power.x, power.y, power.color || '#ffd75e', 10, 150);
+        this.callbacks.onPick?.('power', power.id);
+      }
+    }
+  }
+
   checkEnemies(player) {
     const now = performance.now();
     if (now < player.invulnUntil || now < player.stunUntil) return;
+    const power = this.activePower(player, now);
     for (const enemy of this.enemies) {
       if (now < enemy.squashUntil) continue;
       const overlap =
@@ -708,6 +853,18 @@ export class Game {
         enemy.squashUntil = now + 5000;
         this.burst(enemy.x + enemy.w / 2, enemy.y + 8, '#c6a6ff', 9, 170);
         this.shake = Math.max(this.shake, 3);
+      } else if (power?.type === 'shield') {
+        player.power = null;
+        player.airJumps = 0;
+        player.invulnUntil = now + 900;
+        const away = player.x + player.w / 2 < enemy.x + enemy.w / 2 ? -1 : 1;
+        player.vx = away * 270;
+        player.vy = -300;
+        player.grounded = false;
+        player.jumping = false;
+        this.shake = Math.max(this.shake, 5);
+        this.burst(player.x + player.w / 2, player.y + 10, '#7ee8ff', 14, 210);
+        this.popup(player.x + player.w / 2, player.y - 10, 'shield saved!', '#7ee8ff');
       } else {
         player.stunUntil = now + STUN_MS;
         player.invulnUntil = now + STUN_INVULN_MS;

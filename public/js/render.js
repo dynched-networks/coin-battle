@@ -3,7 +3,7 @@
  * image assets and stays sharp at any canvas size.
  */
 
-import { TILE, COLS, ROWS, WIDTH, HEIGHT, VIEW_WIDTH } from '../shared/level.js';
+import { TILE, COLS, ROWS, WIDTH, HEIGHT, VIEW_WIDTH, POWER_TYPES } from '../shared/level.js';
 
 const TAU = Math.PI * 2;
 
@@ -181,7 +181,7 @@ export class Renderer {
     for (let ty = 0; ty < ROWS; ty++) {
       for (let tx = 0; tx < COLS; tx++) {
         const tile = this.level.tiles[ty][tx];
-        if (tile === '.' || tile === '?') continue;
+        if (tile === '.' || tile === '?' || tile === 'S') continue;
         const x = tx * TILE;
         const y = ty * TILE;
         if (tile === 'G' || tile === 'D') this.drawGround(g, x, y, tx, ty, tile === 'G');
@@ -363,8 +363,10 @@ export class Renderer {
     this.drawSun(ctx);
     ctx.translate(-cameraX, 0);
 
+    this.drawSprings(ctx, game);
     this.drawBlocks(ctx, game);
     this.drawCoins(ctx, game);
+    this.drawPowerups(ctx, game);
     this.drawEnemies(ctx, game);
     this.drawPlayers(ctx, game);
     this.drawParticles(ctx, game);
@@ -453,6 +455,140 @@ export class Renderer {
         ctx.fill();
         ctx.restore();
       }
+    }
+  }
+
+  drawSprings(ctx, game) {
+    const now = performance.now();
+    for (const spring of game.springs.values()) {
+      const x = spring.tx * TILE;
+      const y = spring.ty * TILE;
+      const p = spring.pressedAt ? Math.min(1, (now - spring.pressedAt) / 220) : 1;
+      const squash = spring.pressedAt && p < 1 ? Math.sin(p * Math.PI) * 6 : 0;
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(4, 16, 20, 0.32)';
+      ctx.beginPath();
+      ctx.ellipse(x + TILE / 2, y + TILE - 2, 13, 3.5, 0, 0, TAU);
+      ctx.fill();
+
+      ctx.fillStyle = '#123d33';
+      roundedPath(ctx, x + 3, y + TILE - 10, TILE - 6, 8, 3);
+      ctx.fill();
+      ctx.strokeStyle = '#071c18';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.strokeStyle = '#d5ff8a';
+      ctx.lineWidth = 2.4;
+      for (let i = 0; i < 3; i++) {
+        const coilY = y + TILE - 15 - i * 4 + squash * (i / 3);
+        ctx.beginPath();
+        ctx.moveTo(x + 7, coilY);
+        ctx.lineTo(x + TILE - 7, coilY - 3);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = '#9ef26f';
+      roundedPath(ctx, x + 2, y + 3 + squash, TILE - 4, 11, 4);
+      ctx.fill();
+      ctx.strokeStyle = '#3f8c39';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      roundedPath(ctx, x + 5, y + 5 + squash, TILE - 10, 3, 1.5);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  drawPowerups(ctx, game) {
+    const now = game.time;
+    for (const power of game.powerupsArr) {
+      if (power.taken) continue;
+      const meta = POWER_TYPES[power.type] || { color: '#ffd75e', short: '?' };
+      const bob = Math.sin(now * 2.1 + power.phase) * 3;
+      const x = power.x;
+      const y = power.y + bob;
+
+      ctx.save();
+      ctx.globalAlpha = 0.2;
+      ctx.fillStyle = meta.color;
+      ctx.beginPath();
+      ctx.arc(x, y, 25, 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = 0.55 + Math.sin(now * 3 + power.phase) * 0.12;
+      ctx.strokeStyle = meta.color;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(x, y, 17, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.shadowColor = meta.color;
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = meta.color;
+      ctx.strokeStyle = 'rgba(4, 15, 24, 0.75)';
+      ctx.lineWidth = 1.8;
+      this.drawPowerIcon(ctx, power.type, meta);
+      ctx.restore();
+
+      ctx.save();
+      ctx.fillStyle = meta.color;
+      ctx.font = '900 8px "Trebuchet MS", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(meta.short || '', x, y + 25);
+      ctx.restore();
+    }
+  }
+
+  drawPowerIcon(ctx, type, meta) {
+    if (type === 'sprint') {
+      ctx.beginPath();
+      ctx.moveTo(3, -13);
+      ctx.lineTo(-6, 1);
+      ctx.lineTo(-1, 1);
+      ctx.lineTo(-4, 13);
+      ctx.lineTo(7, -3);
+      ctx.lineTo(1, -3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      return;
+    }
+
+    if (type === 'shield') {
+      ctx.beginPath();
+      ctx.moveTo(0, -14);
+      ctx.lineTo(11, -9);
+      ctx.lineTo(9, 3);
+      ctx.quadraticCurveTo(6, 9, 0, 14);
+      ctx.quadraticCurveTo(-6, 9, -9, 3);
+      ctx.lineTo(-11, -9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, -9);
+      ctx.lineTo(0, 8);
+      ctx.stroke();
+      return;
+    }
+
+    ctx.strokeStyle = meta.color;
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    for (const offset of [-1, 7]) {
+      ctx.beginPath();
+      ctx.moveTo(-8, -5 + offset);
+      ctx.lineTo(0, -12 + offset);
+      ctx.lineTo(8, -5 + offset);
+      ctx.stroke();
     }
   }
 
@@ -672,6 +808,53 @@ function drawRunner(ctx, player, time) {
   ctx.ellipse(cx, feet - 2, player.grounded ? 24 : 16, 5.5, 0, 0, TAU);
   ctx.fill();
   ctx.restore();
+
+  const activePower =
+    player.power && player.power.until > performance.now() ? player.power.type : null;
+
+  if (activePower === 'shield') {
+    const pulse = 1 + Math.sin(time * 5) * 0.04;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(110, 231, 255, 0.82)';
+    ctx.lineWidth = 2.5;
+    ctx.shadowColor = '#6ee7ff';
+    ctx.shadowBlur = 16;
+    ctx.fillStyle = 'rgba(110, 231, 255, 0.1)';
+    ctx.beginPath();
+    ctx.ellipse(cx, feet - 24, 24 * pulse, 31 * pulse, 0, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (activePower === 'sprint') {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 218, 94, 0.82)';
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 3; i++) {
+      const y = feet - 34 + i * 8;
+      ctx.beginPath();
+      ctx.moveTo(cx - player.face * (18 + i * 3), y);
+      ctx.lineTo(cx - player.face * (34 + i * 5), y + Math.sin(time * 12 + i) * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  } else if (activePower === 'doubleJump') {
+    const flutter = Math.sin(time * 8) * 2.5;
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 159, 243, 0.42)';
+    ctx.strokeStyle = 'rgba(255, 210, 250, 0.7)';
+    ctx.lineWidth = 1.2;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + side * 9, feet - 31);
+      ctx.lineTo(cx + side * (28 + flutter), feet - 38);
+      ctx.lineTo(cx + side * 23, feet - 19);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   if (blinking) return;
 

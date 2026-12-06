@@ -4,7 +4,7 @@
  * Everything here is deterministic and side-effect free so the server can
  * validate coin + block grabs against the exact same layout the client renders.
  *
- * The course is 160 tiles wide (four screens) and mirrored around the middle.
+ * The course is 240 tiles wide (six screens) and mirrored around the middle.
  * Each player starts at an outer end and can explore toward the centre; the
  * mirrored layout keeps the two halves equally generous.
  */
@@ -13,18 +13,43 @@ export const TILE = 32;
 export const ROWS = 16;
 export const VIEW_COLS = 40;
 export const VIEW_WIDTH = VIEW_COLS * TILE; // 1280, the scrolling viewport
-export const COLS = 160;
-export const WIDTH = COLS * TILE; // 5120
+export const COLS = 240;
+export const WIDTH = COLS * TILE; // 7680
 export const HEIGHT = ROWS * TILE; // 512
 export const VIEW_HEIGHT = HEIGHT;
 
-export const MATCH_SECONDS = 90;
+export const MATCH_SECONDS = 120;
 export const COUNTDOWN_MS = 3200;
 export const COIN_RESPAWN_MS = 7000;
 export const BLOCK_COOLDOWN_MS = 8000;
 export const BLOCK_REWARD = 3;
+export const POWER_RESPAWN_MS = 18000;
 export const MAX_PLAYERS = 2;
 export const CLAIM_RADIUS = 130;
+
+export const POWER_TYPES = {
+  sprint: {
+    label: 'Sprint',
+    short: 'SPD',
+    color: '#ffd24d',
+    durationMs: 9000,
+    blurb: 'Run faster for nine seconds.',
+  },
+  shield: {
+    label: 'Shield',
+    short: 'SHD',
+    color: '#6ee7ff',
+    durationMs: 12000,
+    blurb: 'Absorbs one grump hit.',
+  },
+  doubleJump: {
+    label: 'Double Jump',
+    short: '2X',
+    color: '#ff9ff3',
+    durationMs: 12000,
+    blurb: 'Adds one extra jump in the air.',
+  },
+};
 
 /*
  * Tile legend
@@ -35,12 +60,13 @@ export const CLAIM_RADIUS = 130;
  *   ?  coin block (solid, bump from below for +3)
  *   T  pipe rim
  *   P  pipe body
+ *   S  spring pad (solid, bounces you high on landing)
  *
- * A half-course is built from two 40-tile sections: an opening run with a low
- * brick shelf, a pipe and a first pit, then an inner run with a high shelf,
- * another pit and a raised centre bridge. The second half is a mirror of the
- * first, so both spawns get the same route and the centre bridge meets itself
- * across the seam.
+ * A half-course is built from three 40-tile sections: an opening run with a
+ * low brick shelf, a pipe and a first pit; an inner run with a high shelf and
+ * another pit; then a core run with two more gaps and spring pads. The second
+ * half is a mirror of the first, so both spawns get the same route and the
+ * centre meets itself across the seam.
  */
 const SECTION_COLS = 40;
 
@@ -86,9 +112,31 @@ fill(inner, 11, 34, 39, 'B');
 fill(inner, 7, 36, 36, '?');
 fill(inner, 7, 38, 38, '?');
 
+const core = blankSection();
+ground(core, 0, 7);
+ground(core, 11, 21);
+ground(core, 25, 39);
+fill(core, 11, 2, 7, 'B');
+fill(core, 7, 4, 4, '?');
+fill(core, 7, 6, 6, '?');
+fill(core, 10, 12, 17, 'B');
+fill(core, 6, 13, 13, '?');
+fill(core, 6, 15, 15, '?');
+fill(core, 12, 19, 20, 'T');
+fill(core, 13, 19, 20, 'P');
+fill(core, 11, 26, 31, 'B');
+fill(core, 7, 27, 27, '?');
+fill(core, 7, 29, 29, '?');
+fill(core, 9, 33, 37, 'B');
+fill(core, 5, 34, 34, '?');
+fill(core, 5, 36, 36, '?');
+fill(core, 13, 11, 11, 'S');
+fill(core, 13, 32, 32, 'S');
+
 const OUTER_ROWS = rowsOf(outer);
 const INNER_ROWS = rowsOf(inner);
-const HALF_MAP = OUTER_ROWS.map((row, ty) => row + INNER_ROWS[ty]);
+const CORE_ROWS = rowsOf(core);
+const HALF_MAP = OUTER_ROWS.map((row, ty) => row + INNER_ROWS[ty] + CORE_ROWS[ty]);
 const MAP = HALF_MAP.map((row) => row + [...row].reverse().join(''));
 
 // Coins for the left half; the right half is mirrored from these.
@@ -133,9 +181,29 @@ const LEFT_COINS = [
   { tx: 75, ty: 10 },
   { tx: 77, ty: 10 },
   { tx: 79, ty: 10 },
+  { tx: 2, ty: 13 },
+  { tx: 3, ty: 13 },
+  { tx: 5, ty: 9 },
+  { tx: 6, ty: 9 },
+  { tx: 9, ty: 12 },
+  { tx: 10, ty: 12 },
+  { tx: 13, ty: 9 },
+  { tx: 14, ty: 9 },
+  { tx: 16, ty: 9 },
+  { tx: 19, ty: 11 },
+  { tx: 20, ty: 11 },
+  { tx: 23, ty: 12 },
+  { tx: 24, ty: 12 },
+  { tx: 27, ty: 8 },
+  { tx: 28, ty: 8 },
+  { tx: 30, ty: 8 },
+  { tx: 34, ty: 8 },
+  { tx: 35, ty: 8 },
+  { tx: 36, ty: 8 },
+  { tx: 38, ty: 13 },
 ];
 
-export const SOLID_TILES = new Set(['G', 'D', 'B', '?', 'T', 'P']);
+export const SOLID_TILES = new Set(['G', 'D', 'B', '?', 'T', 'P', 'S']);
 export const isSolidChar = (ch) => SOLID_TILES.has(ch);
 
 export const PLAYER = { w: 30, h: 48 };
@@ -155,9 +223,20 @@ const LEFT_ENEMIES = [
   { minX: 48 * TILE + 10, maxX: 54 * TILE - 10, top: 11 * TILE, startX: 49 * TILE, dir: -1, speed: 42 },
   { minX: 62 * TILE + 10, maxX: 69 * TILE - 10, top: 14 * TILE, startX: 64 * TILE, dir: 1, speed: 52 },
   { minX: 75 * TILE + 10, maxX: 79 * TILE - 10, top: 11 * TILE, startX: 76 * TILE, dir: -1, speed: 44 },
+  { minX: 11 * TILE + 10, maxX: 21 * TILE - 10, top: 14 * TILE, startX: 13 * TILE, dir: 1, speed: 50 },
+  { minX: 12 * TILE + 10, maxX: 17 * TILE - 10, top: 10 * TILE, startX: 14 * TILE, dir: -1, speed: 42 },
+  { minX: 25 * TILE + 10, maxX: 39 * TILE - 10, top: 14 * TILE, startX: 28 * TILE, dir: -1, speed: 52 },
+  { minX: 33 * TILE + 10, maxX: 37 * TILE - 10, top: 9 * TILE, startX: 34 * TILE, dir: 1, speed: 40 },
 ];
 
-/** Built level data: tiles, coins, coin blocks, enemy patrols. */
+// Power-ups for the left half. Right-half pickups are mirrored in buildLevel().
+const LEFT_POWERUPS = [
+  { tx: 11, ty: 9, type: 'sprint' },
+  { tx: 16, ty: 8, type: 'shield' },
+  { tx: 29, ty: 10, type: 'doubleJump' },
+];
+
+/** Built level data: tiles, coins, coin blocks, power-ups, springs and patrols. */
 export function buildLevel() {
   const tiles = MAP.map((row, y) => {
     if (row.length !== COLS) {
@@ -182,6 +261,40 @@ export function buildLevel() {
   for (const spot of LEFT_COINS) {
     addCoin(spot.tx, spot.ty);
     addCoin(COLS - 1 - spot.tx, spot.ty);
+  }
+
+  const powerups = [];
+  const addPower = (tx, ty, type) => {
+    const meta = POWER_TYPES[type];
+    powerups.push({
+      id: `p${powerups.length}`,
+      tx,
+      ty,
+      type,
+      label: meta.label,
+      color: meta.color,
+      durationMs: meta.durationMs,
+      x: tx * TILE + TILE / 2,
+      y: ty * TILE + TILE / 2,
+    });
+  };
+  for (const spot of LEFT_POWERUPS) {
+    addPower(spot.tx, spot.ty, spot.type);
+    addPower(COLS - 1 - spot.tx, spot.ty, spot.type);
+  }
+
+  const springs = [];
+  for (let ty = 0; ty < ROWS; ty++) {
+    for (let tx = 0; tx < COLS; tx++) {
+      if (tiles[ty][tx] !== 'S') continue;
+      springs.push({
+        id: `s${tx}-${ty}`,
+        tx,
+        ty,
+        x: tx * TILE + TILE / 2,
+        y: ty * TILE + TILE / 2,
+      });
+    }
   }
 
   const blocks = [];
@@ -216,9 +329,12 @@ export function buildLevel() {
     tiles,
     coins,
     blocks,
+    powerups,
+    springs,
     enemies,
     coinById: new Map(coins.map((c) => [c.id, c])),
     blockById: new Map(blocks.map((b) => [b.id, b])),
+    powerupById: new Map(powerups.map((p) => [p.id, p])),
   };
 }
 

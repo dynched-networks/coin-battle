@@ -937,6 +937,49 @@ input:focus {
   transition: width 0.2s linear;
 }
 
+.power-status {
+  position: absolute;
+  top: 62px;
+  left: 14px;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: calc(100% - 28px);
+  pointer-events: none;
+}
+
+.power-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--power-color, #ffd75e);
+  background: rgba(6, 15, 27, 0.84);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 20px -12px rgba(0, 0, 0, 0.9);
+  color: #eaf4ff;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.power-chip b {
+  color: var(--power-color, #ffd75e);
+  font-variant-numeric: tabular-nums;
+}
+
+.power-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--power-color, #ffd75e);
+  box-shadow: 0 0 9px var(--power-color, #ffd75e);
+}
+
 .countdown {
   position: absolute;
   inset: 0;

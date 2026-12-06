@@ -58,6 +58,7 @@ const elements = {
   hudTime: $('hud-time'),
   hudClock: document.querySelector('.hud-clock'),
   clockFill: $('clock-fill'),
+  powerStatus: $('power-status'),
 
   countdown: $('countdown'),
   countdownNumber: $('countdown-number'),
@@ -104,6 +105,7 @@ const hudCache = {
   go: false,
 };
 
+let powerHudKey = '';
 let toastTimer = 0;
 let closeTimer = 0;
 let copyResetTimer = 0;
@@ -156,6 +158,7 @@ function showHome() {
   elements.lobbyPanel.classList.add('hidden');
   elements.countdown.classList.add('hidden');
   document.body.classList.remove('touch-active');
+  clearPowerHud();
   closeResults();
   clearTimeout(closeTimer);
 }
@@ -184,6 +187,7 @@ function showLobby() {
   elements.countdown.classList.add('hidden');
   elements.results.classList.add('hidden');
   document.body.classList.remove('touch-active');
+  clearPowerHud();
 }
 
 function showMatch() {
@@ -192,6 +196,7 @@ function showMatch() {
   elements.hud.classList.remove('hidden');
   elements.results.classList.add('hidden');
   document.body.classList.add('touch-active');
+  clearPowerHud();
 }
 
 function goHome() {
@@ -358,7 +363,7 @@ const handlers = {
   },
 
   respawn(msg) {
-    state.game?.applyRespawn(msg.ids || []);
+    state.game?.applyRespawn(msg.kind || 'coin', msg.ids || []);
   },
 
   deny(msg) {
@@ -570,6 +575,7 @@ function renderHud(hud) {
     elements.hudClock?.classList.toggle('low', low);
   }
   elements.clockFill.style.width = `${Math.max(0, Math.min(1, hud.timeLeft / MATCH_SECONDS)) * 100}%`;
+  updatePowerHud(hud.powers || []);
 
   if (hud.mode === 'countdown' && hud.countdown > 0) {
     elements.countdown.classList.remove('hidden');
@@ -599,6 +605,44 @@ function restartAnimation(element) {
   element.style.animation = 'none';
   void element.offsetWidth;
   element.style.animation = '';
+}
+
+function clearPowerHud() {
+  powerHudKey = '';
+  elements.powerStatus.classList.add('hidden');
+  elements.powerStatus.replaceChildren();
+}
+
+function updatePowerHud(powers) {
+  const key = powers
+    .map((power) => `${power.type}:${Math.ceil(power.remaining / 1000)}`)
+    .join('|');
+  if (key === powerHudKey) return;
+  powerHudKey = key;
+  if (!powers.length) {
+    clearPowerHud();
+    return;
+  }
+
+  const chips = powers.map((power) => {
+    const chip = document.createElement('span');
+    chip.className = 'power-chip';
+    chip.style.setProperty('--power-color', power.color || '#ffd75e');
+
+    const dot = document.createElement('span');
+    dot.className = 'power-dot';
+
+    const label = document.createElement('span');
+    label.textContent = power.label || 'Power';
+
+    const time = document.createElement('b');
+    time.textContent = `${Math.ceil(power.remaining / 1000)}s`;
+
+    chip.append(dot, label, time);
+    return chip;
+  });
+  elements.powerStatus.replaceChildren(...chips);
+  elements.powerStatus.classList.remove('hidden');
 }
 
 // ---------------------------------------------------------------------------
@@ -682,6 +726,7 @@ function showResults(msg) {
   elements.results.classList.remove('hidden');
   elements.countdown.classList.add('hidden');
   document.body.classList.remove('touch-active');
+  clearPowerHud();
 }
 
 function updateRematchState() {
