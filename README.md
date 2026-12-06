@@ -29,8 +29,9 @@ listens on `0.0.0.0` and respects `PORT`, so `PORT=8080 npm start` works too.
 npm test
 ```
 
-The input mapping and course layout have a small regression suite using Node's
-built-in test runner.
+The input mapping, course layout and server grab rules have a regression suite
+using Node's built-in test runner. The server test boots the app on an ephemeral
+port, plays a real two-client match and takes roughly nine seconds.
 
 ## Put it online
 

@@ -757,7 +757,9 @@ const ticker = setInterval(() => {
 }, 100);
 
 server.listen(PORT, HOST, () => {
-  console.log(`Coin Clash v${APP_VERSION} listening on http://${HOST}:${PORT}`);
+  const address = server.address();
+  const boundPort = address && typeof address === 'object' ? address.port : PORT;
+  console.log(`Coin Clash v${APP_VERSION} listening on http://${HOST}:${boundPort}`);
 });
 
 function shutdown() {
