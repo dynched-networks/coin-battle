@@ -14,6 +14,7 @@ import {
   LEVELS,
   RESPAWN_DELAY_MS,
   coasterDeckY,
+  coasterSurfaceY,
   normalizeLevelId,
   normalizeMatchSettings,
   isSolidAt,
@@ -164,13 +165,24 @@ test('builds the longer Thrilling Spine as a rideable, wavy coaster', () => {
   for (const spawn of spine.spawns) {
     assert.ok(spawn.x >= coaster.x, 'rider starts over the cart');
     assert.ok(spawn.x + PLAYER.w <= coaster.x + coaster.w, 'rider starts over the cart');
-    assert.equal(spawn.y + PLAYER.h, coaster.y, 'rider starts on the cart deck');
+    assert.equal(
+      spawn.y + PLAYER.h,
+      coasterSurfaceY(coaster, spawn.x + PLAYER.w / 2),
+      'rider starts on the pitched cart deck'
+    );
   }
 
   const deckSamples = [0, 1, 2, 3, 4].map((step) =>
     coasterDeckY(coaster, coaster.minX + step * coaster.wavelength * 0.25)
   );
-  assert.ok(Math.max(...deckSamples) - Math.min(...deckSamples) > 100, 'the track rolls up and down');
+  assert.ok(Math.max(...deckSamples) - Math.min(...deckSamples) > 60, 'the track rolls up and down');
+  assert.ok(
+    Math.abs(
+      coasterSurfaceY(coaster, coaster.x + coaster.w) -
+        coasterSurfaceY(coaster, coaster.x)
+    ) > 10,
+    'the cart deck pitches with the rail'
+  );
 
   assert.ok(spine.coins.length >= 300, 'the long mine is packed with coin arcs');
   assert.equal(new Set(spine.coins.map((coin) => coin.id)).size, spine.coins.length);

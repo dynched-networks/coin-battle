@@ -12,6 +12,7 @@ import {
   VIEW_WIDTH,
   POWER_TYPES,
   GRAB_RADIUS,
+  coasterAngle,
   coasterDeckY,
 } from '../shared/level.js';
 
@@ -342,19 +343,27 @@ export class Renderer {
     const coaster = game.coaster;
     if (!coaster) return;
     const { x, y, w, h } = coaster;
+    const centerX = x + w / 2;
+    const angle = coasterAngle(coaster, centerX);
 
     ctx.save();
     ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
     ctx.beginPath();
-    ctx.ellipse(x + w / 2, y + h + 17, w * 0.48, 8, 0, 0, TAU);
+    ctx.ellipse(centerX, y + h + 17, w * 0.48, 8, 0, 0, TAU);
     ctx.fill();
 
-    const body = ctx.createLinearGradient(0, y, 0, y + h);
+    // The whole cart pitches with the rail so its deck stays on the track.
+    ctx.translate(centerX, y + h / 2);
+    ctx.rotate(angle);
+    const left = -w / 2;
+    const top = -h / 2;
+
+    const body = ctx.createLinearGradient(0, top, 0, top + h);
     body.addColorStop(0, '#c76a43');
     body.addColorStop(0.45, '#8c3d2c');
     body.addColorStop(1, '#3d1b20');
     ctx.fillStyle = body;
-    roundedPath(ctx, x, y, w, h, 6);
+    roundedPath(ctx, left, top, w, h, 6);
     ctx.fill();
     ctx.strokeStyle = '#2a1118';
     ctx.lineWidth = 2.5;
@@ -363,34 +372,33 @@ export class Renderer {
     // Planks along the side of the cart.
     ctx.strokeStyle = 'rgba(255, 197, 126, 0.22)';
     ctx.lineWidth = 1.5;
-    for (let px = x + 16; px < x + w - 10; px += 24) {
+    for (let px = left + 16; px < left + w - 10; px += 24) {
       ctx.beginPath();
-      ctx.moveTo(px, y + 3);
-      ctx.lineTo(px, y + h - 3);
+      ctx.moveTo(px, top + 3);
+      ctx.lineTo(px, top + h - 3);
       ctx.stroke();
     }
 
     ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
-    roundedPath(ctx, x + 6, y + 2, w - 12, 4, 2);
+    roundedPath(ctx, left + 6, top + 2, w - 12, 4, 2);
     ctx.fill();
 
     // Headlamp and its glow face the direction of travel.
-    const front = coaster.dir >= 0 ? x + w - 14 : x + 14;
-    const lamp = ctx.createRadialGradient(front, y + 7, 1, front, y + 7, 34);
+    const front = coaster.dir >= 0 ? left + w - 14 : left + 14;
+    const lamp = ctx.createRadialGradient(front, top + 7, 1, front, top + 7, 34);
     lamp.addColorStop(0, 'rgba(255, 238, 173, 0.75)');
     lamp.addColorStop(1, 'rgba(255, 238, 173, 0)');
     ctx.fillStyle = lamp;
     ctx.beginPath();
-    ctx.arc(front, y + 7, 34, 0, TAU);
+    ctx.arc(front, top + 7, 34, 0, TAU);
     ctx.fill();
     ctx.fillStyle = '#ffe8a0';
     ctx.beginPath();
-    ctx.arc(front, y + 7, 4.5, 0, TAU);
+    ctx.arc(front, top + 7, 4.5, 0, TAU);
     ctx.fill();
 
-    // Wheels follow the wavy rail independently of the horizontal deck.
-    for (const wheelX of [x + 32, x + w - 32]) {
-      const wheelY = coasterDeckY(coaster, wheelX) + h + 7;
+    for (const wheelX of [left + 32, left + w - 32]) {
+      const wheelY = top + h + 7;
       ctx.fillStyle = '#1b1118';
       ctx.beginPath();
       ctx.arc(wheelX, wheelY, 9, 0, TAU);

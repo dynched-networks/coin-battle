@@ -20,6 +20,7 @@ import {
   VIEW_WIDTH,
   WIDTH,
   coasterDeckY,
+  coasterSurfaceY,
   isSolidAt,
 } from '../shared/level.js';
 import { Renderer } from './render.js';
@@ -156,7 +157,7 @@ export class Game {
     this.coaster = {
       ...this.level.coaster,
       x,
-      y: coasterDeckY(this.level.coaster, x),
+      y: coasterDeckY(this.level.coaster, x + this.level.coaster.w / 2),
       dir: 1,
     };
   }
@@ -173,7 +174,7 @@ export class Game {
         ? phase * coaster.speed
         : span - (phase - oneWay) * coaster.speed;
     const nextX = coaster.minX + travel;
-    const nextY = coasterDeckY(coaster, nextX);
+    const nextY = coasterDeckY(coaster, nextX + coaster.w / 2);
     const dx = nextX - coaster.x;
     const dy = nextY - coaster.y;
     coaster.x = nextX;
@@ -191,7 +192,7 @@ export class Game {
       local.targetY = local.y;
     } else if (local?.onPlatform && local.grounded) {
       local.x += dx;
-      local.y = nextY - local.h;
+      local.y = coasterSurfaceY(coaster, local.x + local.w / 2) - local.h;
       local.targetX = local.x;
       local.targetY = local.y;
       if (!this.overlapsCoaster(local)) {
@@ -204,11 +205,11 @@ export class Game {
   overlapsCoaster(player) {
     const coaster = this.coaster;
     if (!coaster) return false;
+    const surface = coasterSurfaceY(coaster, player.x + player.w / 2);
     return (
       player.x + player.w > coaster.x + 2 &&
       player.x < coaster.x + coaster.w - 2 &&
-      player.y + player.h >= coaster.y - 4 &&
-      player.y + player.h <= coaster.y + 8
+      Math.abs(player.y + player.h - surface) <= 8
     );
   }
 
@@ -448,7 +449,7 @@ export class Game {
         coaster.x + 8,
         coaster.x + coaster.w - player.w - 8
       );
-      y = coaster.y - player.h - 6;
+      y = coasterSurfaceY(coaster, x + player.w / 2) - player.h - 6;
     }
     const now = performance.now();
     player.dead = false;
@@ -949,6 +950,10 @@ export class Game {
     const fallSpeed = player.vy;
 
     this.moveX(player, player.vx * dt);
+    if (player.onPlatform && player.grounded && this.coaster) {
+      player.y = coasterSurfaceY(this.coaster, player.x + player.w / 2) - player.h;
+      player.vy = 0;
+    }
     const dy = player.vy * dt;
     const result = this.moveY(player, dy);
     if (dy > 0) {
@@ -1073,13 +1078,14 @@ export class Game {
     if (dy > 0 && this.coaster) {
       const coaster = this.coaster;
       const feet = player.y + player.h;
+      const surface = coasterSurfaceY(coaster, player.x + player.w / 2);
       if (
         player.x + player.w > coaster.x + 2 &&
         player.x < coaster.x + coaster.w - 2 &&
-        prevFeet <= coaster.y + 8 &&
-        feet >= coaster.y
+        prevFeet <= surface + 8 &&
+        feet >= surface
       ) {
-        player.y = coaster.y - player.h;
+        player.y = surface - player.h;
         player.vy = 0;
         player.onPlatform = true;
         player.coasterAir = false;

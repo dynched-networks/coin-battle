@@ -111,6 +111,21 @@ export function coasterDeckY(coaster, x) {
   );
 }
 
+/** Pitch of the rail at a given world x. */
+export function coasterAngle(coaster, x) {
+  const wavelength = coaster.wavelength || 1800;
+  const slope =
+    coaster.amplitude * ((Math.PI * 2) / wavelength) *
+    Math.cos(((x - coaster.minX) / wavelength) * Math.PI * 2);
+  return Math.atan(slope);
+}
+
+/** Rigid deck surface at a world x, using the cart's centre as the pivot. */
+export function coasterSurfaceY(coaster, x) {
+  const centerX = coaster.x + coaster.w / 2;
+  return coaster.y + Math.tan(coasterAngle(coaster, centerX)) * (x - centerX);
+}
+
 /*
  * Tile legend
  *   .  air
@@ -432,14 +447,17 @@ function buildThrillingSpine() {
     maxX: width - 260 - 416,
     speed: 430,
     baseY: 10 * TILE,
-    amplitude: 64,
-    wavelength: 1900,
+    amplitude: 40,
+    wavelength: 2400,
   };
-  coaster.y = coasterDeckY(coaster, coaster.x);
+  coaster.y = coasterDeckY(coaster, coaster.x + coaster.w / 2);
   const spawns = [
-    { x: coaster.x + 34, y: coaster.y - PLAYER.h },
-    { x: coaster.x + coaster.w - 34 - PLAYER.w, y: coaster.y - PLAYER.h },
-  ];
+    { x: coaster.x + 34 },
+    { x: coaster.x + coaster.w - 34 - PLAYER.w },
+  ].map((spawn) => ({
+    ...spawn,
+    y: coasterSurfaceY(coaster, spawn.x + PLAYER.w / 2) - PLAYER.h,
+  }));
 
   const coins = [];
   const addCoin = (x, y) => {
