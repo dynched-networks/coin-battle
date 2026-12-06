@@ -22,6 +22,15 @@ Open <http://localhost:3000>. To let someone in another location join, expose
 port 3000 with any Node host or tunnel and share the URL it gives you. The server
 listens on `0.0.0.0` and respects `PORT`, so `PORT=8080 npm start` works too.
 
+## Test
+
+```bash
+npm test
+```
+
+The keyboard/gamepad input mapping has a small regression suite using Node's
+built-in test runner.
+
 ## Put it online
 
 Any host that runs a Node process and keeps WebSocket connections open works
@@ -133,7 +142,8 @@ public/js/net.js     Tiny WebSocket client
 - No mobile touch controls; gamepad support depends on the browser and OS
   exposing the controller.
 - The server is a plain Node process; it needs a host that can run `npm start`
-  and keep a WebSocket open (Render, Fly.io, Railway, a VPS, or a tunnel).
+  or the included Compose stack and keep a WebSocket open (Render, Fly.io,
+  Railway, a VPS, or a tunnel).
 - Friendly-game trust model: the server checks every claim against the last
   position the client reported. That stops accidental or casual cheating, but it
   is not an anti-cheat system against a modified client.
