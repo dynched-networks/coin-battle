@@ -12,7 +12,6 @@ import {
   VIEW_WIDTH,
   POWER_TYPES,
   GRAB_RADIUS,
-  coasterAngle,
   coasterDeckY,
 } from '../shared/level.js';
 
@@ -342,63 +341,86 @@ export class Renderer {
   drawCoaster(ctx, game) {
     const coaster = game.coaster;
     if (!coaster) return;
-    const { x, y, w, h } = coaster;
+    const { x, w, h } = coaster;
+    const left = x;
+    const right = x + w;
     const centerX = x + w / 2;
-    const angle = coasterAngle(coaster, centerX);
+    const deckY = (worldX) => coasterDeckY(coaster, worldX);
 
     ctx.save();
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+
+    // A low shadow ribbon hugs the rail instead of lying flat under a pitched
+    // rectangle. The cart is long enough to bridge several crests, so its body
+    // follows the track profile across its full width.
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.18)';
+    ctx.lineWidth = 12;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.ellipse(centerX, y + h + 17, w * 0.48, 8, 0, 0, TAU);
-    ctx.fill();
+    for (let px = left + 8; px <= right - 8; px += 12) {
+      const sy = deckY(px) + h + 22;
+      if (px === left + 8) ctx.moveTo(px, sy);
+      else ctx.lineTo(px, sy);
+    }
+    ctx.stroke();
 
-    // The whole cart pitches with the rail so its deck stays on the track.
-    ctx.translate(centerX, y + h / 2);
-    ctx.rotate(angle);
-    const left = -w / 2;
-    const top = -h / 2;
-
-    const body = ctx.createLinearGradient(0, top, 0, top + h);
+    const body = ctx.createLinearGradient(centerX, deckY(centerX), centerX, deckY(centerX) + h);
     body.addColorStop(0, '#c76a43');
     body.addColorStop(0.45, '#8c3d2c');
     body.addColorStop(1, '#3d1b20');
+
+    ctx.beginPath();
+    for (let px = left; px <= right; px += 8) {
+      if (px === left) ctx.moveTo(px, deckY(px));
+      else ctx.lineTo(px, deckY(px));
+    }
+    for (let px = right; px >= left; px -= 8) {
+      ctx.lineTo(px, deckY(px) + h);
+    }
+    ctx.closePath();
     ctx.fillStyle = body;
-    roundedPath(ctx, left, top, w, h, 6);
     ctx.fill();
     ctx.strokeStyle = '#2a1118';
     ctx.lineWidth = 2.5;
     ctx.stroke();
 
-    // Planks along the side of the cart.
+    // Planks along the curved side of the cart.
     ctx.strokeStyle = 'rgba(255, 197, 126, 0.22)';
     ctx.lineWidth = 1.5;
-    for (let px = left + 16; px < left + w - 10; px += 24) {
+    for (let px = left + 16; px < right - 10; px += 24) {
+      const py = deckY(px);
       ctx.beginPath();
-      ctx.moveTo(px, top + 3);
-      ctx.lineTo(px, top + h - 3);
+      ctx.moveTo(px, py + 3);
+      ctx.lineTo(px, py + h - 3);
       ctx.stroke();
     }
 
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
-    roundedPath(ctx, left + 6, top + 2, w - 12, 4, 2);
-    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    for (let px = left + 6; px <= right - 6; px += 12) {
+      const py = deckY(px) + 2;
+      if (px === left + 6) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
 
     // Headlamp and its glow face the direction of travel.
-    const front = coaster.dir >= 0 ? left + w - 14 : left + 14;
-    const lamp = ctx.createRadialGradient(front, top + 7, 1, front, top + 7, 34);
+    const front = coaster.dir >= 0 ? right - 14 : left + 14;
+    const lampY = deckY(front) + 7;
+    const lamp = ctx.createRadialGradient(front, lampY, 1, front, lampY, 34);
     lamp.addColorStop(0, 'rgba(255, 238, 173, 0.75)');
     lamp.addColorStop(1, 'rgba(255, 238, 173, 0)');
     ctx.fillStyle = lamp;
     ctx.beginPath();
-    ctx.arc(front, top + 7, 34, 0, TAU);
+    ctx.arc(front, lampY, 34, 0, TAU);
     ctx.fill();
     ctx.fillStyle = '#ffe8a0';
     ctx.beginPath();
-    ctx.arc(front, top + 7, 4.5, 0, TAU);
+    ctx.arc(front, lampY, 4.5, 0, TAU);
     ctx.fill();
 
-    for (const wheelX of [left + 32, left + w - 32]) {
-      const wheelY = top + h + 7;
+    for (const wheelX of [left + 32, right - 32]) {
+      const wheelY = deckY(wheelX) + h + 7;
       ctx.fillStyle = '#1b1118';
       ctx.beginPath();
       ctx.arc(wheelX, wheelY, 9, 0, TAU);

@@ -66,6 +66,57 @@ function makeRng(seed) {
 
 const between = (rng, min, max) => min + rng() * (max - min);
 
+/** Monotone cubic slopes for a hand-authored track profile. */
+function profileSlopes(points) {
+  const n = points.length;
+  const h = [];
+  const delta = [];
+  const slopes = new Array(n).fill(0);
+  for (let i = 0; i < n - 1; i++) {
+    h[i] = points[i + 1].x - points[i].x;
+    delta[i] = (points[i + 1].y - points[i].y) / h[i];
+  }
+  if (n === 1) return slopes;
+  slopes[0] = 0;
+  slopes[n - 1] = 0;
+  for (let i = 1; i < n - 1; i++) {
+    if (delta[i - 1] * delta[i] <= 0) {
+      slopes[i] = 0;
+      continue;
+    }
+    const w1 = 2 * h[i] + h[i - 1];
+    const w2 = h[i] + 2 * h[i - 1];
+    slopes[i] = (w1 + w2) / (w1 / delta[i - 1] + w2 / delta[i]);
+  }
+  return slopes;
+}
+
+function profileDeckY(coaster, x) {
+  const points = coaster.profile.points;
+  const slopes = coaster.profile.slopes;
+  const first = points[0];
+  const last = points[points.length - 1];
+  if (x <= first.x) return coaster.baseY + first.y;
+  if (x >= last.x) return coaster.baseY + last.y;
+  let lo = 0;
+  let hi = points.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (points[mid].x <= x) lo = mid;
+    else hi = mid;
+  }
+  const h = points[hi].x - points[lo].x;
+  const t = (x - points[lo].x) / h;
+  const t2 = t * t;
+  const t3 = t2 * t;
+  const y =
+    (2 * t3 - 3 * t2 + 1) * points[lo].y +
+    (t3 - 2 * t2 + t) * h * slopes[lo] +
+    (-2 * t3 + 3 * t2) * points[hi].y +
+    (t3 - t2) * h * slopes[hi];
+  return coaster.baseY + y;
+}
+
 export const DEFAULT_LEVEL_ID = 'golden-gulch';
 export const LEVELS = {
   'golden-gulch': {
@@ -82,7 +133,7 @@ export const LEVELS = {
     name: 'Thrilling Spine',
     short: 'Runaway mine coaster',
     description:
-      'A long, wavy mine coaster over a bottomless cavern. Leap for coin arcs, dodge flyers and throw your rival off the ride.',
+      'A long bone coaster over a bottomless cavern. Leap for diagonal coin runs, dodge flyers and throw your rival off the ride.',
     theme: 'mine',
     goalScore: 100,
   },
@@ -117,6 +168,7 @@ export function normalizeMatchSettings(settings = {}, levelId = DEFAULT_LEVEL_ID
 
 /** Deck height of the mine coaster at a given world x. */
 export function coasterDeckY(coaster, x) {
+  if (coaster.profile?.points?.length) return profileDeckY(coaster, x);
   if (coaster.waves?.length) {
     let y = coaster.baseY;
     for (const wave of coaster.waves) {
@@ -134,6 +186,15 @@ export function coasterDeckY(coaster, x) {
 /** Pitch of the rail at a given world x. */
 export function coasterAngle(coaster, x) {
   let slope = 0;
+  if (coaster.profile?.points?.length) {
+    const points = coaster.profile.points;
+    const half = 10;
+    const x0 = Math.max(points[0].x, x - half);
+    const x1 = Math.min(points[points.length - 1].x, x + half);
+    if (x1 <= x0) return 0;
+    slope = (coasterDeckY(coaster, x1) - coasterDeckY(coaster, x0)) / (x1 - x0);
+    return Math.atan(slope);
+  }
   if (coaster.waves?.length) {
     for (const wave of coaster.waves) {
       slope +=
@@ -152,6 +213,9 @@ export function coasterAngle(coaster, x) {
 
 /** Rigid deck surface at a world x, using the cart's centre as the pivot. */
 export function coasterSurfaceY(coaster, x) {
+  if (coaster.profile?.points?.length || coaster.waves?.length) {
+    return coasterDeckY(coaster, x);
+  }
   const centerX = coaster.x + coaster.w / 2;
   return coaster.y + Math.tan(coasterAngle(coaster, centerX)) * (x - centerX);
 }
@@ -477,12 +541,49 @@ function buildThrillingSpine() {
     maxX: width - 260 - 416,
     speed: 430,
     baseY: 10 * TILE,
-    waves: [
-      { amplitude: 24, wavelength: 2100, phase: 0.45 },
-      { amplitude: 14, wavelength: 3400, phase: 2.2 },
-      { amplitude: 8, wavelength: 5300, phase: 4.1 },
-    ],
   };
+
+  // Hand-authored bone-coaster profile: long straight runs, deep drops and
+  // short crests instead of a repeating sine wave. Drawn from the reference
+  // level's rhythm, then scaled to this course.
+  const profileOffsets = [
+    [0, 0],
+    [500, 0],
+    [1100, 80],
+    [1600, 115],
+    [2000, 85],
+    [2500, -40],
+    [3000, -55],
+    [3350, 75],
+    [3900, 115],
+    [4300, 80],
+    [4750, -55],
+    [5250, -95],
+    [5650, -25],
+    [6250, 95],
+    [6700, 110],
+    [7100, 25],
+    [7600, -70],
+    [8000, -80],
+    [8400, 45],
+    [9000, 100],
+    [9400, 60],
+    [9800, -60],
+    [10300, -95],
+    [10700, -25],
+    [11200, 85],
+    [11700, 100],
+    [12100, 0],
+    [12500, -75],
+    [12900, -50],
+    [13300, 60],
+    [13700, 95],
+    [14100, 20],
+    [14424, 0],
+    [14840, 0],
+  ];
+  const profilePoints = profileOffsets.map(([offset, y]) => ({ x: coaster.minX + offset, y }));
+  coaster.profile = { points: profilePoints, slopes: profileSlopes(profilePoints) };
   coaster.y = coasterDeckY(coaster, coaster.x + coaster.w / 2);
   const spawns = [
     { x: coaster.x + 34 },
@@ -503,34 +604,73 @@ function buildThrillingSpine() {
     });
   };
 
-  // Irregular clusters replace the old metronomic five-coin arcs. Some sit
-  // low over the deck, some arc high, and the gaps jump around.
-  const coinRng = makeRng(0xc01f5eed);
-  for (let cursor = coaster.minX + 160; cursor < coaster.maxX + coaster.w - 160; ) {
-    const count = 4 + Math.floor(coinRng() * 6);
-    const spacing = between(coinRng, 26, 46);
-    const clusterSpan = (count - 1) * spacing;
-    if (cursor + clusterSpan > coaster.maxX + coaster.w - 160) break;
-    const style = coinRng();
-    const baseLift = between(coinRng, 52, 92);
-    const arc = between(coinRng, 26, 58);
-    for (let i = 0; i < count; i++) {
-      const x = cursor + i * spacing;
+  // The reference level alternates sparse diagonal chains that follow the rail
+  // with a few two-row coin caches on flat/shelf sections. Cache grids keep the
+  // readable skeleton of those platform coin blocks without adding extra solid
+  // platforms to the two-player cart course.
+  const coinEnd = coaster.maxX + coaster.w - 160;
+  const cacheRng = makeRng(0x51a7c0de);
+  const cacheStarts = [700, 3000, 6700, 9400, 13700].map((offset) => coaster.minX + offset);
+  const cacheZones = cacheStarts.map((center) => {
+    const columns = 3 + Math.floor(cacheRng() * 2);
+    const gap = between(cacheRng, 36, 48);
+    const low = between(cacheRng, 58, 66);
+    const high = between(cacheRng, 112, 126);
+    for (let column = 0; column < columns; column++) {
+      const x = center + (column - (columns - 1) / 2) * gap;
       const deck = coasterDeckY(coaster, x);
-      let lift;
-      if (style < 0.55) {
-        lift = baseLift + Math.sin((i / Math.max(1, count - 1)) * Math.PI) * arc;
-      } else if (style < 0.8) {
-        lift = baseLift + between(coinRng, -16, 20);
-      } else {
-        lift = baseLift + (i % 2 === 0 ? between(coinRng, 8, 22) : between(coinRng, 48, 86));
+      addCoin(x, deck - low);
+      addCoin(x, deck - high);
+    }
+    return {
+      start: center - ((columns - 1) / 2) * gap - 26,
+      end: center + ((columns - 1) / 2) * gap + 26,
+    };
+  });
+  const inCache = (x) => cacheZones.some((zone) => x > zone.start && x < zone.end);
+
+  const coinRng = makeRng(0xc01f5eed);
+  let cursor = coaster.minX + 150;
+  while (cursor < coinEnd) {
+    const count = 4 + Math.floor(coinRng() * 4);
+    const style = Math.floor(coinRng() * 5);
+    const baseLift = between(coinRng, 50, 94);
+    const step = between(coinRng, 34, 64);
+    const arc = between(coinRng, 22, 42);
+    let x = cursor;
+    for (let i = 0; i < count; i++) {
+      if (i > 0) {
+        x += between(coinRng, 30, 52) + (coinRng() < 0.18 ? between(coinRng, 16, 32) : 0);
       }
-      lift += between(coinRng, -9, 9);
-      if (coinRng() < 0.09) lift += 24;
+      if (x > coinEnd) break;
+      if (inCache(x)) continue;
+      const deck = coasterDeckY(coaster, x);
+      const progress = count === 1 ? 0.5 : i / (count - 1);
+      let lift;
+      if (style === 0) {
+        lift = baseLift;
+      } else if (style === 1) {
+        lift = baseLift + progress * step;
+      } else if (style === 2) {
+        lift = between(coinRng, 98, 132);
+      } else if (style === 3) {
+        lift = baseLift + (i % 2 === 0 ? 0 : step);
+      } else {
+        lift = baseLift + Math.sin(progress * Math.PI) * arc;
+      }
+      lift += between(coinRng, -7, 7);
+      if (coinRng() < 0.08) lift += 18;
       addCoin(x, deck - Math.max(46, Math.min(138, lift)));
     }
-    cursor += clusterSpan + between(coinRng, 52, 142);
+
+    const drought = coinRng() < 0.18;
+    cursor = x + (drought ? between(coinRng, 260, 460) : between(coinRng, 90, 250));
   }
+
+  coins.sort((a, b) => a.x - b.x);
+  coins.forEach((coin, index) => {
+    coin.id = `c${index}`;
+  });
 
   const hazards = [];
   const hazardRng = makeRng(0x5ca1ab1e);
@@ -578,6 +718,29 @@ function buildThrillingSpine() {
       speed: between(hazardRng, 1.2, 1.9),
       phase: between(hazardRng, 0, TAU),
     });
+  }
+
+  // A mine directly under a flyer has no safe jump height: too low hits the
+  // mine, too high hits the flyer. Move that mine onto a nearby high-coin
+  // cluster so one timed jump clears the mine and collects the coins.
+  const flyers = hazards.filter((hazard) => hazard.type === 'flyer');
+  for (const mine of hazards.filter((hazard) => hazard.type === 'mine')) {
+    const stackedFlyer = flyers.find((flyer) => Math.abs(flyer.baseX - mine.baseX) < 24);
+    if (!stackedFlyer) continue;
+    const spots = coins.filter((coin) => coasterDeckY(coaster, coin.x) - coin.y >= 65);
+    // Prefer the first high coin past the flyer; a jump there clears the mine
+    // without taking off underneath the flyer. Fall back to an earlier coin.
+    const after = spots
+      .filter((coin) => coin.x - stackedFlyer.baseX >= 240)
+      .sort((a, b) => a.x - b.x);
+    const before = spots
+      .filter((coin) => stackedFlyer.baseX - coin.x >= 240)
+      .sort((a, b) => b.x - a.x);
+    const spot = after[0] || before[0];
+    if (!spot) continue;
+    mine.baseX = spot.x;
+    mine.baseY = coasterDeckY(coaster, mine.baseX) - 36;
+    mine.x = mine.baseX;
   }
   for (const hazard of hazards) hazard.y = hazard.baseY;
 

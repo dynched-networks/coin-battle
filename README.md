@@ -148,11 +148,15 @@ your runner as the course scrolls.
 A longer, bottomless mine — 480 tiles wide, twice Golden Gulch — built around a
 single fast coaster. There is no floor: both players spawn on the 416px-wide cart
 deck, and the cart reverses back and forth at about 430 pixels per second along a
-wavy rail that climbs and drops through the cavern.
+hand-authored bone rail with long straights, deep drops and short crests through
+the cavern.
 
-- **Coins** appear in irregular clusters with uneven gaps and heights, so there
-  is no single repeating jump pattern. Jump from the moving deck to sweep a
-  cluster, then land back before the cart carries on without you.
+- **Coins** follow the reference's readable rhythm: sparse diagonal chains that
+  trace the rail's slope, mixed with five two-row caches on the flatter shelf
+  sections. Chain
+  lengths, spacing, heights and droughts still vary, so there is no single
+  repeating jump pattern. Jump from the moving deck to sweep a chain or cache,
+  then land back before the cart carries on without you.
 - **Flying enemies** patrol above the track on mixed paths and kill on contact.
   Time your jumps around them; a hit knocks you out for **1.5 seconds** and the
   cart keeps moving.
