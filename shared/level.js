@@ -213,9 +213,6 @@ export function coasterAngle(coaster, x) {
 
 /** Rigid deck surface at a world x, using the cart's centre as the pivot. */
 export function coasterSurfaceY(coaster, x) {
-  if (coaster.profile?.points?.length || coaster.waves?.length) {
-    return coasterDeckY(coaster, x);
-  }
   const centerX = coaster.x + coaster.w / 2;
   return coaster.y + Math.tan(coasterAngle(coaster, centerX)) * (x - centerX);
 }
@@ -543,43 +540,26 @@ function buildThrillingSpine() {
     baseY: 10 * TILE,
   };
 
-  // Hand-authored bone-coaster profile: long straight runs, deep drops and
-  // short crests instead of a repeating sine wave. Drawn from the reference
-  // level's rhythm, then scaled to this course.
+  // Hand-authored bone-coaster profile: long ramps, broad crests and flat
+  // shelves. The 416px cart is rigid, so the profile deliberately avoids the
+  // reference's sharp short-cart crests; it stays within about 11px of the
+  // rail across the whole wheelbase.
   const profileOffsets = [
     [0, 0],
-    [500, 0],
-    [1100, 80],
-    [1600, 115],
-    [2000, 85],
-    [2500, -40],
-    [3000, -55],
-    [3350, 75],
-    [3900, 115],
-    [4300, 80],
-    [4750, -55],
-    [5250, -95],
-    [5650, -25],
-    [6250, 95],
-    [6700, 110],
-    [7100, 25],
-    [7600, -70],
-    [8000, -80],
-    [8400, 45],
-    [9000, 100],
-    [9400, 60],
-    [9800, -60],
-    [10300, -95],
-    [10700, -25],
-    [11200, 85],
-    [11700, 100],
-    [12100, 0],
-    [12500, -75],
-    [12900, -50],
-    [13300, 60],
-    [13700, 95],
-    [14100, 20],
-    [14424, 0],
+    [900, 0],
+    [2000, 90],
+    [3100, 115],
+    [4100, 70],
+    [5000, -20],
+    [6100, -60],
+    [7000, 40],
+    [8000, 90],
+    [9000, 30],
+    [10000, -45],
+    [11000, -70],
+    [12000, 0],
+    [13000, 55],
+    [14000, 20],
     [14840, 0],
   ];
   const profilePoints = profileOffsets.map(([offset, y]) => ({ x: coaster.minX + offset, y }));
@@ -610,11 +590,11 @@ function buildThrillingSpine() {
   // platforms to the two-player cart course.
   const coinEnd = coaster.maxX + coaster.w - 160;
   const cacheRng = makeRng(0x51a7c0de);
-  const cacheStarts = [700, 3000, 6700, 9400, 13700].map((offset) => coaster.minX + offset);
+  const cacheStarts = [900, 3100, 6100, 8000, 11000].map((offset) => coaster.minX + offset);
   const cacheZones = cacheStarts.map((center) => {
     const columns = 3 + Math.floor(cacheRng() * 2);
     const gap = between(cacheRng, 36, 48);
-    const low = between(cacheRng, 58, 66);
+    const low = between(cacheRng, 54, 60);
     const high = between(cacheRng, 112, 126);
     for (let column = 0; column < columns; column++) {
       const x = center + (column - (columns - 1) / 2) * gap;
@@ -681,11 +661,13 @@ function buildThrillingSpine() {
     x += between(hazardRng, 320, 690)
   ) {
     const deck = coasterDeckY(coaster, x);
+    const clearance = between(hazardRng, 62, 158);
     hazards.push({
       id: `f${hazardId++}`,
       type: 'flyer',
       baseX: x,
-      baseY: deck - between(hazardRng, 62, 158),
+      baseY: deck - clearance,
+      clearance,
       x,
       y: 0,
       w: 30,
@@ -709,6 +691,7 @@ function buildThrillingSpine() {
       type: 'mine',
       baseX: x,
       baseY: deck - 36,
+      clearance: 36,
       x,
       y: 0,
       w: 24,
@@ -720,29 +703,92 @@ function buildThrillingSpine() {
     });
   }
 
-  // A mine directly under a flyer has no safe jump height: too low hits the
-  // mine, too high hits the flyer. Move that mine onto a nearby high-coin
-  // cluster so one timed jump clears the mine and collects the coins.
-  const flyers = hazards.filter((hazard) => hazard.type === 'flyer');
-  for (const mine of hazards.filter((hazard) => hazard.type === 'mine')) {
-    const stackedFlyer = flyers.find((flyer) => Math.abs(flyer.baseX - mine.baseX) < 24);
-    if (!stackedFlyer) continue;
-    const spots = coins.filter((coin) => coasterDeckY(coaster, coin.x) - coin.y >= 65);
-    // Prefer the first high coin past the flyer; a jump there clears the mine
-    // without taking off underneath the flyer. Fall back to an earlier coin.
-    const after = spots
-      .filter((coin) => coin.x - stackedFlyer.baseX >= 240)
-      .sort((a, b) => a.x - b.x);
-    const before = spots
-      .filter((coin) => stackedFlyer.baseX - coin.x >= 240)
-      .sort((a, b) => b.x - a.x);
-    const spot = after[0] || before[0];
-    if (!spot) continue;
-    mine.baseX = spot.x;
-    mine.baseY = coasterDeckY(coaster, mine.baseX) - 36;
-    mine.x = mine.baseX;
+  // A mine whose patrol range overlaps a flyer's has no safe jump height: too
+  // low hits the mine, too high hits the flyer. Move that mine onto a nearby
+  // high-coin cluster so one timed jump clears the mine and collects the coins.
+  // The cache corridor is wider than a single jump so a cache landing cannot
+  // drop the rider straight into a hazard.
+  const hazardCacheMargin = 300;
+  const coinInCache = (x) =>
+    cacheZones.some(
+      (zone) => x >= zone.start - hazardCacheMargin && x <= zone.end + hazardCacheMargin
+    );
+  const hazardInCache = (hazard) =>
+    cacheZones.some(
+      (zone) =>
+        hazard.baseX - hazard.rangeX < zone.end + hazardCacheMargin &&
+        hazard.baseX + hazard.rangeX + hazard.w > zone.start - hazardCacheMargin
+    );
+  const relocateHazard = (hazard) => {
+    const freeAt = (x) => {
+      const left = x - hazard.rangeX;
+      const right = x + hazard.rangeX + hazard.w;
+      if (
+        cacheZones.some(
+          (zone) => right > zone.start - hazardCacheMargin && left < zone.end + hazardCacheMargin
+        )
+      ) {
+        return false;
+      }
+      return hazards.every((other) => {
+        if (other === hazard || other.type !== hazard.type) return true;
+        const otherLeft = other.baseX - other.rangeX;
+        const otherRight = other.baseX + other.rangeX + other.w;
+        return right <= otherLeft || left >= otherRight;
+      });
+    };
+    let best = null;
+    let bestDistance = Infinity;
+    for (let x = coaster.minX + 250; x <= coaster.maxX - 250; x += 40) {
+      if (!freeAt(x)) continue;
+      const distance = Math.abs(x - hazard.baseX);
+      if (distance < bestDistance) {
+        best = x;
+        bestDistance = distance;
+      }
+    }
+    if (best === null) return false;
+    hazard.baseX = best;
+    hazard.baseY = coasterDeckY(coaster, best) - (hazard.clearance ?? 36);
+    hazard.x = best;
+    hazard.y = hazard.baseY;
+    return true;
+  };
+  for (const hazard of hazards) {
+    if (hazardInCache(hazard)) relocateHazard(hazard);
   }
-  for (const hazard of hazards) hazard.y = hazard.baseY;
+  const resolveMineStacks = () => {
+    const flyers = hazards.filter((hazard) => hazard.type === 'flyer');
+    for (const mine of hazards.filter((hazard) => hazard.type === 'mine')) {
+      const mineLeft = mine.baseX - mine.rangeX;
+      const mineRight = mine.baseX + mine.rangeX + mine.w;
+      const stackedFlyer = flyers.find((flyer) => {
+        const flyerLeft = flyer.baseX - flyer.rangeX;
+        const flyerRight = flyer.baseX + flyer.rangeX + flyer.w;
+        return flyerRight > mineLeft && flyerLeft < mineRight;
+      });
+      if (!stackedFlyer) continue;
+      const flyerPatrolClear = (x) =>
+        flyers.every((flyer) => {
+          const flyerLeft = flyer.baseX - flyer.rangeX;
+          const flyerRight = flyer.baseX + flyer.rangeX + flyer.w;
+          return flyerRight <= x - mine.rangeX || flyerLeft >= x + mine.rangeX + mine.w;
+        });
+      const spot = coins
+        .filter((coin) => coasterDeckY(coaster, coin.x) - coin.y >= 65)
+        .filter((coin) => !coinInCache(coin.x) && flyerPatrolClear(coin.x))
+        .sort((a, b) => Math.abs(a.x - mine.baseX) - Math.abs(b.x - mine.baseX))[0];
+      if (!spot) continue;
+      mine.baseX = spot.x;
+      mine.baseY = coasterDeckY(coaster, mine.baseX) - 36;
+      mine.x = mine.baseX;
+    }
+  };
+  for (let pass = 0; pass < 3; pass++) resolveMineStacks();
+  for (const hazard of hazards) {
+    hazard.y = hazard.baseY;
+    hazard.x = hazard.baseX;
+  }
 
   return {
     id: 'thrilling-spine',

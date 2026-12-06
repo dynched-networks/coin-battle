@@ -173,7 +173,7 @@ test('builds the longer Thrilling Spine as a rideable bone coaster', () => {
     );
   }
 
-  assert.ok(coaster.profile.points.length >= 20, 'the rail is a hand-authored profile');
+  assert.ok(coaster.profile.points.length >= 14, 'the rail is a hand-authored profile');
   assert.equal(coaster.waves, undefined, 'the rail no longer uses a repeating sine wave');
   const deckSamples = Array.from({ length: 160 }, (_, i) =>
     coasterDeckY(coaster, coaster.minX + (i / 159) * (coaster.maxX - coaster.minX))
@@ -186,14 +186,7 @@ test('builds the longer Thrilling Spine as a rideable bone coaster', () => {
   const trackAngles = Array.from({ length: 160 }, (_, i) =>
     Math.abs(coasterAngle(coaster, coaster.minX + (i / 159) * (coaster.maxX - coaster.minX)))
   );
-  assert.ok(Math.max(...trackAngles) > 0.25, 'the rail reaches steep coaster slopes');
-  for (const x of [coaster.minX, coaster.minX + 2000, coaster.maxX]) {
-    assert.equal(
-      coasterSurfaceY(coaster, x),
-      coasterDeckY(coaster, x),
-      'the deck surface follows the curved rail across the cart'
-    );
-  }
+  assert.ok(Math.max(...trackAngles) > 0.14, 'the rail still has visible ramps');
 
   assert.ok(spine.coins.length >= 170, 'the long mine has enough coins for a real race');
   assert.ok(spine.coins.length <= 230, 'coins are scattered rather than carpeting the track');
@@ -239,10 +232,41 @@ test('builds the longer Thrilling Spine as a rideable bone coaster', () => {
     assert.ok(mine.baseY > coasterDeckY(coaster, mine.baseX) - 55, 'mine floats low over the deck');
     assert.ok(mine.baseY < coasterDeckY(coaster, mine.baseX) - 20, 'mine leaves room to jump');
     assert.equal(
-      flyers.some((flyer) => Math.abs(flyer.baseX - mine.baseX) < 24),
+      flyers.some((flyer) => {
+        const mineLeft = mine.baseX - mine.rangeX;
+        const mineRight = mine.baseX + mine.rangeX + mine.w;
+        const flyerLeft = flyer.baseX - flyer.rangeX;
+        const flyerRight = flyer.baseX + flyer.rangeX + flyer.w;
+        return flyerRight > mineLeft && flyerLeft < mineRight;
+      }),
       false,
-      `mine ${mine.id} is not stacked under a flyer`
+      `mine ${mine.id} is not stacked under a flyer patrol`
     );
+  }
+
+  // Cache columns must not sit under a patrol corridor: a player going for the
+  // high row should never have to take a forced mine or flyer hit.
+  const cacheColumns = [...new Set(
+    spine.coins
+      .filter((coin) => spine.coins.filter((other) => other.x === coin.x).length === 2)
+      .map((coin) => coin.x)
+  )].sort((a, b) => a - b);
+  const cacheZones = [];
+  for (const x of cacheColumns) {
+    const zone = cacheZones[cacheZones.length - 1];
+    if (zone && x - zone.end < 60) zone.end = x;
+    else cacheZones.push({ start: x, end: x });
+  }
+  assert.equal(cacheZones.length, 5, 'five two-row caches');
+  for (const hazard of spine.hazards) {
+    const left = hazard.baseX - hazard.rangeX;
+    const right = hazard.baseX + hazard.rangeX + hazard.w;
+    for (const zone of cacheZones) {
+      assert.ok(
+        right <= zone.start - 32 || left >= zone.end + 32,
+        `${hazard.id} leaves the cache at ${Math.round((zone.start + zone.end) / 2)} clear`
+      );
+    }
   }
 
   assert.equal(spine.blocks.length, 0);
