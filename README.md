@@ -63,7 +63,8 @@ Rooms are in memory, so restarting the process clears any live rooms.
 ## Play with a friend
 
 1. One player enters a name, picks **Golden Gulch** or **Thrilling Spine**, sets
-   the coin goal and match timer, and clicks **Host a battle**.
+   the coin goal and match timer, and clicks **Host a battle**. On Thrilling
+   Spine, the host can also switch **low flyers** and **mines** off separately.
 2. The VS lobby shows the selected course and rules, both player slots and a
    copyable invite link. Copy it (or use **Share** where the browser supports it)
    and send it to the other player. The invitee rides whatever course and rules
@@ -159,9 +160,10 @@ the cavern.
   then land back before the cart carries on without you.
 - **Flying enemies** patrol above the track on mixed paths and kill on contact.
   Time your jumps around them; a hit knocks you out for **1.5 seconds** and the
-  cart keeps moving.
+  cart keeps moving. The host can switch them off in room setup.
 - **Low floating mines** hover just above the deck and force a timed jump. They
-  bob and drift enough that you cannot clear them by standing still.
+  bob and drift enough that you cannot clear them by standing still. They can be
+  switched off independently of the flyers.
 - **Falling off** does not end the round or cost coins. You drop back onto the
   cart after 1.5 seconds, which keeps the duel moving but gives your rival a free
   run at the next arc.
@@ -169,7 +171,8 @@ the cavern.
   opposite ends, so step together) and throw in the direction you are facing. The
   same five-second carry timeout applies.
 - **No blocks, grumps, springs or power-ups** on this course — the ride, the
-  flyers and the throws are the whole fight.
+  flyers and the throws are the whole fight. Turn both hazard switches off for a
+  pure coin-and-throw lap.
 - **Default goal:** first to 100 coins.
 
 ## How it works

@@ -112,6 +112,8 @@ const server = http.createServer(async (req, res) => {
           levelName: room.level.name,
           goalScore: room.goalScore,
           matchSeconds: room.matchSeconds,
+          flyers: room.flyers,
+          mines: room.mines,
           players: room.players.size,
           maxPlayers: MAX_PLAYERS,
         };
@@ -235,6 +237,8 @@ function roomMessage(room) {
     levelId: room.levelId,
     goalScore: room.goalScore,
     matchSeconds: room.matchSeconds,
+    flyers: room.flyers,
+    mines: room.mines,
     players: playerList(room),
   };
 }
@@ -272,6 +276,8 @@ function startMatch(room) {
     levelId: room.levelId,
     goalScore: room.goalScore,
     matchSeconds: room.matchSeconds,
+    flyers: room.flyers,
+    mines: room.mines,
     coins: room.level.coins.map((c) => c.id),
   });
 }
@@ -331,7 +337,9 @@ function handleJoin(ws, msg) {
       levelId,
       goalScore: rules.goalScore,
       matchSeconds: rules.matchSeconds,
-      level: buildLevel(levelId),
+      flyers: rules.flyers,
+      mines: rules.mines,
+      level: buildLevel(levelId, rules),
       coinState: new Map(),
       powerState: new Map(),
       blockUse: new Map(),
@@ -398,6 +406,8 @@ function handleJoin(ws, msg) {
     levelId: room.levelId,
     goalScore: room.goalScore,
     matchSeconds: room.matchSeconds,
+    flyers: room.flyers,
+    mines: room.mines,
     players: playerList(room),
     serverNow: Date.now(),
   });

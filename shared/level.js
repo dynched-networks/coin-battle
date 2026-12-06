@@ -152,17 +152,33 @@ function clampWhole(value, fallback, min, max) {
   return Math.max(min, Math.min(max, Math.round(n)));
 }
 
+/** Host toggles default on and accept booleans or simple on/off strings. */
+function normalizeToggle(value, fallback = true) {
+  if (value === null || value === undefined || value === '') return fallback;
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') return value !== 0;
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (['false', '0', 'off', 'no'].includes(normalized)) return false;
+    if (['true', '1', 'on', 'yes'].includes(normalized)) return true;
+  }
+  return fallback;
+}
+
 /** Resolve host-picked rules to safe values, falling back to the course defaults. */
 export function normalizeMatchSettings(settings = {}, levelId = DEFAULT_LEVEL_ID) {
   const meta = LEVELS[normalizeLevelId(levelId)];
+  const source = settings || {};
   return {
-    goalScore: clampWhole(settings.goalScore, meta.goalScore, MIN_GOAL_SCORE, MAX_GOAL_SCORE),
+    goalScore: clampWhole(source.goalScore, meta.goalScore, MIN_GOAL_SCORE, MAX_GOAL_SCORE),
     matchSeconds: clampWhole(
-      settings.matchSeconds,
+      source.matchSeconds,
       MATCH_SECONDS,
       MIN_MATCH_SECONDS,
       MAX_MATCH_SECONDS
     ),
+    flyers: normalizeToggle(source.flyers, true),
+    mines: normalizeToggle(source.mines, true),
   };
 }
 
@@ -813,10 +829,17 @@ function buildThrillingSpine() {
   };
 }
 
-export function buildLevel(levelId = DEFAULT_LEVEL_ID) {
-  return normalizeLevelId(levelId) === 'thrilling-spine'
-    ? buildThrillingSpine()
-    : buildGoldenGulch();
+export function buildLevel(levelId = DEFAULT_LEVEL_ID, settings = {}) {
+  const id = normalizeLevelId(levelId);
+  const rules = normalizeMatchSettings(settings, id);
+  const level = id === 'thrilling-spine' ? buildThrillingSpine() : buildGoldenGulch();
+  // Hazards are local to each course, so filtering here keeps the browser and
+  // server on the same board while leaving Golden Gulch unchanged.
+  level.hazards = level.hazards.filter((hazard) =>
+    hazard.type === 'flyer' ? rules.flyers : hazard.type === 'mine' ? rules.mines : true
+  );
+  level.hazardSettings = { flyers: rules.flyers, mines: rules.mines };
+  return level;
 }
 
 /** Is the tile at tx/ty solid? Outside the map counts as empty. */

@@ -155,20 +155,34 @@ test('server rules enforce grabs, power-up blocks and the carry timeout', { time
     const guest = await connectClient(`ws://127.0.0.1:${server.port}/ws`);
     clients.push(guest);
 
-    host.send({ t: 'join', mode: 'create', name: 'Host', goalScore: 75, matchSeconds: 90 });
+    host.send({
+      t: 'join',
+      mode: 'create',
+      name: 'Host',
+      goalScore: 75,
+      matchSeconds: 90,
+      flyers: false,
+      mines: true,
+    });
     const hostJoined = await host.waitFor('joined');
     assert.equal(hostJoined.goalScore, 75);
     assert.equal(hostJoined.matchSeconds, 90);
+    assert.equal(hostJoined.flyers, false);
+    assert.equal(hostJoined.mines, true);
 
     const listedBefore = await fetch(`http://127.0.0.1:${server.port}/api/rooms`).then((res) => res.json());
     assert.equal(listedBefore.rooms.length, 1);
     assert.equal(listedBefore.rooms[0].code, hostJoined.code);
     assert.equal(listedBefore.rooms[0].players, 1);
+    assert.equal(listedBefore.rooms[0].flyers, false);
+    assert.equal(listedBefore.rooms[0].mines, true);
 
     guest.send({ t: 'join', mode: 'join', code: hostJoined.code, name: 'Rival' });
     const guestJoined = await guest.waitFor('joined');
     assert.equal(guestJoined.goalScore, 75);
     assert.equal(guestJoined.matchSeconds, 90);
+    assert.equal(guestJoined.flyers, false);
+    assert.equal(guestJoined.mines, true);
     const listedFull = await fetch(`http://127.0.0.1:${server.port}/api/rooms`).then((res) => res.json());
     assert.equal(listedFull.rooms.length, 0, 'full rooms are not joinable');
 
@@ -182,6 +196,8 @@ test('server rules enforce grabs, power-up blocks and the carry timeout', { time
     const begin = await host.waitFor('begin');
     assert.equal(begin.goalScore, 75);
     assert.equal(begin.matchSeconds, 90);
+    assert.equal(begin.flyers, false);
+    assert.equal(begin.mines, true);
     assert.equal(begin.endsAt - begin.startAt, 90_000);
     await host.waitFor('phase', (message) => message.phase === 'playing', 6000);
 

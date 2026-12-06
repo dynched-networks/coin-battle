@@ -39,6 +39,9 @@ const elements = {
   padStatus: $('pad-status'),
   padStatusText: $('pad-status-text'),
   levelInputs: [...document.querySelectorAll('input[name="level"]')],
+  hazardPicker: $('hazard-picker'),
+  flyers: $('flyers-input'),
+  mines: $('mines-input'),
   goal: $('goal-input'),
   matchMinutes: $('time-input'),
 
@@ -109,6 +112,8 @@ const state = {
   levelId: DEFAULT_LEVEL_ID,
   goalScore: LEVELS[DEFAULT_LEVEL_ID].goalScore,
   matchSeconds: MATCH_SECONDS,
+  flyers: true,
+  mines: true,
   busy: false,
   leaving: false,
   resultsOpen: false,
@@ -168,6 +173,14 @@ function showHomeError(message) {
 
 let roomsRequest = 0;
 
+function hazardNoteFor(levelId, flyers, mines) {
+  if (levelId !== 'thrilling-spine') return '';
+  const disabled = [];
+  if (!flyers) disabled.push('no flyers');
+  if (!mines) disabled.push('no mines');
+  return disabled.length ? ` · ${disabled.join(' · ')}` : '';
+}
+
 function makeRoomCard(room) {
   const card = document.createElement('button');
   card.type = 'button';
@@ -183,7 +196,7 @@ function makeRoomCard(room) {
   const title = document.createElement('strong');
   title.textContent = `${room.hostName}'s room`;
   const meta = document.createElement('small');
-  meta.textContent = `${room.levelName} · First to ${room.goalScore} · ${formatClock(room.matchSeconds)}`;
+  meta.textContent = `${room.levelName} · First to ${room.goalScore} · ${formatClock(room.matchSeconds)}${hazardNoteFor(room.levelId, room.flyers, room.mines)}`;
   copy.append(title, meta);
 
   const slots = document.createElement('span');
@@ -268,14 +281,24 @@ function updateRoomLevel() {
   if (elements.roomLevelNote) {
     const goal = state.goalScore || meta.goalScore;
     const timer = formatClock(state.matchSeconds || MATCH_SECONDS);
-    elements.roomLevelNote.textContent = `${meta.short} · First to ${goal} · ${timer} timer`;
+    const hazards = hazardNoteFor(state.levelId, state.flyers, state.mines);
+    elements.roomLevelNote.textContent = `${meta.short} · First to ${goal} · ${timer} timer${hazards}`;
   }
+}
+
+function updateHazardPicker() {
+  elements.hazardPicker.classList.toggle('hidden', selectedLevelId() !== 'thrilling-spine');
 }
 
 function readMatchSettings() {
   const minutes = Math.round(Number(elements.matchMinutes.value) || MATCH_SECONDS / 60);
   const rules = normalizeMatchSettings(
-    { goalScore: elements.goal.value, matchSeconds: minutes * 60 },
+    {
+      goalScore: elements.goal.value,
+      matchSeconds: minutes * 60,
+      flyers: elements.flyers.checked,
+      mines: elements.mines.checked,
+    },
     selectedLevelId()
   );
   elements.matchMinutes.value = String(rules.matchSeconds / 60);
@@ -287,17 +310,22 @@ function applyRoomRules(source) {
   const rules = normalizeMatchSettings(source, state.levelId);
   state.goalScore = rules.goalScore;
   state.matchSeconds = rules.matchSeconds;
+  state.flyers = rules.flyers;
+  state.mines = rules.mines;
 }
 
 function ensureGame(levelId = state.levelId) {
   const id = LEVELS[levelId] ? levelId : DEFAULT_LEVEL_ID;
-  if (state.game?.level?.id === id) {
+  const settingsMatch =
+    state.game?.level?.hazardSettings?.flyers === state.flyers &&
+    state.game?.level?.hazardSettings?.mines === state.mines;
+  if (state.game?.level?.id === id && settingsMatch) {
     state.game.setAwake(true);
     return state.game;
   }
 
   state.game?.destroy();
-  const level = buildLevel(id);
+  const level = buildLevel(id, { flyers: state.flyers, mines: state.mines });
   state.game = new Game(elements.canvas, level, gameCallbacks, input);
   state.game.setPlayers(state.players, state.youId);
   state.game.setAwake(true);
@@ -481,11 +509,9 @@ const handlers = {
     state.players = msg.players;
     state.hostId = msg.hostId;
     state.phase = msg.phase;
-    if (msg.levelId && msg.levelId !== state.levelId) {
-      state.levelId = msg.levelId;
-      ensureGame(state.levelId);
-    }
+    if (msg.levelId) state.levelId = msg.levelId;
     applyRoomRules(msg);
+    ensureGame(state.levelId);
     updateRoomLevel();
     if (state.game) state.game.setPlayers(msg.players, state.youId);
 
@@ -501,11 +527,9 @@ const handlers = {
   begin(msg) {
     state.players = msg.players;
     state.phase = 'countdown';
-    if (msg.levelId && msg.levelId !== state.levelId) {
-      state.levelId = msg.levelId;
-      ensureGame(state.levelId);
-    }
+    if (msg.levelId) state.levelId = msg.levelId;
     applyRoomRules(msg);
+    ensureGame(state.levelId);
     updateRoomLevel();
     closeResults();
     showMatch();
@@ -1186,6 +1210,7 @@ for (const input of elements.levelInputs) {
   input.addEventListener('change', () => {
     if (!input.checked) return;
     if (!goalTouched) elements.goal.value = String(LEVELS[input.value].goalScore);
+    updateHazardPicker();
     try {
       localStorage.setItem(LEVEL_KEY, input.value);
     } catch {
@@ -1193,6 +1218,7 @@ for (const input of elements.levelInputs) {
     }
   });
 }
+updateHazardPicker();
 
 const params = new URLSearchParams(location.search);
 const invite = (params.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);

@@ -118,27 +118,56 @@ test('normalizes configurable coin goals and match timers', () => {
   assert.deepEqual(normalizeMatchSettings({}, 'golden-gulch'), {
     goalScore: 60,
     matchSeconds: 120,
+    flyers: true,
+    mines: true,
   });
-  assert.deepEqual(normalizeMatchSettings({ goalScore: '85', matchSeconds: '240' }, 'thrilling-spine'), {
-    goalScore: 85,
-    matchSeconds: 240,
-  });
+  assert.deepEqual(
+    normalizeMatchSettings(
+      { goalScore: '85', matchSeconds: '240', flyers: 'off', mines: false },
+      'thrilling-spine'
+    ),
+    { goalScore: 85, matchSeconds: 240, flyers: false, mines: false }
+  );
   assert.deepEqual(normalizeMatchSettings({ goalScore: 1, matchSeconds: 1 }, 'golden-gulch'), {
     goalScore: 10,
     matchSeconds: 30,
+    flyers: true,
+    mines: true,
   });
   assert.deepEqual(normalizeMatchSettings({ goalScore: 999, matchSeconds: 9999 }, 'thrilling-spine'), {
     goalScore: 200,
     matchSeconds: 600,
+    flyers: true,
+    mines: true,
   });
   assert.deepEqual(
     normalizeMatchSettings({ goalScore: 'nope', matchSeconds: 'nope' }, 'thrilling-spine'),
-    { goalScore: 100, matchSeconds: 120 }
+    { goalScore: 100, matchSeconds: 120, flyers: true, mines: true }
   );
   assert.deepEqual(normalizeMatchSettings({ goalScore: '', matchSeconds: '' }, 'golden-gulch'), {
     goalScore: 60,
     matchSeconds: 120,
+    flyers: true,
+    mines: true,
   });
+});
+
+test('can switch flyers and mines off independently', () => {
+  const noFlyers = buildLevel('thrilling-spine', { flyers: false });
+  assert.deepEqual(noFlyers.hazardSettings, { flyers: false, mines: true });
+  assert.equal(noFlyers.hazards.some((hazard) => hazard.type === 'flyer'), false);
+  assert.ok(noFlyers.hazards.filter((hazard) => hazard.type === 'mine').length >= 8);
+
+  const noMines = buildLevel('thrilling-spine', { mines: false });
+  assert.deepEqual(noMines.hazardSettings, { flyers: true, mines: false });
+  assert.equal(noMines.hazards.some((hazard) => hazard.type === 'mine'), false);
+  assert.ok(noMines.hazards.filter((hazard) => hazard.type === 'flyer').length >= 24);
+
+  const bareTrack = buildLevel('thrilling-spine', { flyers: false, mines: false });
+  assert.deepEqual(bareTrack.hazardSettings, { flyers: false, mines: false });
+  assert.deepEqual(bareTrack.hazards, []);
+  assert.deepEqual(buildLevel().hazards, []);
+  assert.deepEqual(level.hazardSettings, { flyers: true, mines: true });
 });
 
 test('builds the longer Thrilling Spine as a rideable bone coaster', () => {
