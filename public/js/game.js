@@ -7,7 +7,16 @@
  * requests a pickup and applies the server's answer.
  */
 
-import { MATCH_SECONDS, PLAYER, SPAWNS, TILE, WIDTH, isSolidAt } from '../shared/level.js';
+import {
+  HEIGHT,
+  MATCH_SECONDS,
+  PLAYER,
+  SPAWNS,
+  TILE,
+  VIEW_WIDTH,
+  WIDTH,
+  isSolidAt,
+} from '../shared/level.js';
 import { Renderer } from './render.js';
 
 const FIXED_STEP = 1 / 60;
@@ -55,6 +64,8 @@ export class Game {
     this.lastSend = 0;
     this.awake = false;
     this.shake = 0;
+    this.cameraX = 0;
+    this.cameraSet = false;
     this.scores = {};
     this.timeLeft = MATCH_SECONDS;
     this.startLocal = 0;
@@ -143,6 +154,8 @@ export class Game {
           stunMs: 0,
           targetX: spawn.x,
           targetY: spawn.y,
+          safeX: spawn.x,
+          safeY: spawn.y,
           peerFx: 1,
           peerAnim: 'idle',
           blockCooldowns: new Map(),
@@ -157,10 +170,32 @@ export class Game {
     for (const id of [...this.players.keys()]) {
       if (!seen.has(id)) this.players.delete(id);
     }
+    if (!this.cameraSet && this.localPlayer()) this.snapCamera();
   }
 
   localPlayer() {
     return this.youId ? this.players.get(this.youId) : null;
+  }
+
+  cameraTarget() {
+    const player = this.localPlayer();
+    if (!player) return 0;
+    return clamp(player.x + player.w / 2 - VIEW_WIDTH / 2, 0, WIDTH - VIEW_WIDTH);
+  }
+
+  snapCamera() {
+    this.cameraX = this.cameraTarget();
+    this.cameraSet = true;
+  }
+
+  updateCamera(dt) {
+    const target = this.cameraTarget();
+    if (!this.cameraSet) {
+      this.cameraX = target;
+      this.cameraSet = true;
+      return;
+    }
+    this.cameraX += (target - this.cameraX) * Math.min(1, dt * 9);
   }
 
   beginMatch(msg) {
@@ -208,8 +243,36 @@ export class Game {
     player.runPhase = 0;
     player.targetX = spawn.x;
     player.targetY = spawn.y;
+    player.safeX = spawn.x;
+    player.safeY = spawn.y;
     player.peerAnim = 'idle';
     player.blockCooldowns.clear();
+    if (player.id === this.youId) this.snapCamera();
+  }
+
+  fallRespawn(player) {
+    const spawn = SPAWNS[player.slot] || SPAWNS[0];
+    const x = Number.isFinite(player.safeX) ? player.safeX : spawn.x;
+    const y = Number.isFinite(player.safeY) ? player.safeY : spawn.y;
+    const now = performance.now();
+    player.x = x;
+    player.y = y;
+    player.vx = 0;
+    player.vy = 0;
+    player.grounded = false;
+    player.jumping = false;
+    player.jumpBuffer = 0;
+    player.coyote = 0;
+    player.stunUntil = 0;
+    player.stunMs = 0;
+    player.invulnUntil = now + 1000;
+    player.squash = 0;
+    player.targetX = x;
+    player.targetY = y;
+    this.burst(x + player.w / 2, y + player.h / 2, '#a9e7ff', 12, 150);
+    this.popup(x + player.w / 2, y - 10, 'back!', '#bfe9ff');
+    this.shake = Math.max(this.shake, 5);
+    this.snapCamera();
   }
 
   resetToLobby() {
@@ -400,6 +463,7 @@ export class Game {
       this.acc = 0;
     }
 
+    this.updateCamera(dt);
     this.sendState(now);
   }
 
@@ -490,6 +554,15 @@ export class Game {
       if (player.grounded) player.jumping = false;
     } else if (dy < 0) {
       player.grounded = false;
+    }
+
+    if (player.y > HEIGHT + 90) {
+      this.fallRespawn(player);
+      return;
+    }
+    if (player.grounded) {
+      player.safeX = player.x;
+      player.safeY = player.y;
     }
 
     if (player.grounded && Math.abs(player.vx) > 40) {

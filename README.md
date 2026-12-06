@@ -1,8 +1,8 @@
 # Coin Clash — Golden Gulch
 
 A two-player, browser-based coin battle inspired by the Coin Battle mode from
-*Super Mario Bros.*-style games. One compact level, 90 seconds, two people in
-different locations collecting coins against each other in real time.
+*Super Mario Bros.*-style games. One long scrolling course, 90 seconds, two
+people in different locations collecting coins against each other in real time.
 
 No accounts, no downloads for players. Host a room, share a four-letter code (or
 the invite link), ready up, and play.
@@ -67,7 +67,7 @@ any live rooms.
 4. Both players click **I'm ready**; the host clicks **Start battle**.
 5. Most coins when the clock hits zero wins. Ready up again for a rematch.
 
-**Practice solo** drops you into the same arena on your own, useful for testing
+**Practice solo** drops you into the same course on your own, useful for testing
 the controls and seeing the level.
 
 ## Controls
@@ -92,20 +92,23 @@ button to jump. Switch Pro Controllers put B on the bottom and A on the right
 stay keyboard/mouse, and detection depends on the OS/driver handing the pad to
 the browser.
 
-## The arena
+## The course
 
-Golden Gulch is one screen wide (40×16 tiles) and mirrored around the middle so
-both spawns are equal.
+Golden Gulch is 160×16 tiles — four screens wide — and mirrored around the
+middle, so both spawns get the same route. Each player starts at an outer end
+and can explore toward the centre; the camera follows your runner as the course
+scrolls.
 
-- **Coins** are worth 1 and respawn seven seconds after pickup.
+- **Coins** are worth 1 and respawn seven seconds after pickup. There are eighty
+  of them spread across low ground, brick shelves, pipe tops and the high route.
 - **Gold `?` blocks** pay 3 coins. Each player has their own 8-second cooldown per
   block, so a block is never "used up" for your rival.
-- **The central brick bridge** is only reachable by jumping from the side
-  platforms; the two high coins above the bridge's `?` blocks are the riskiest
-  pickups — hop onto a block, then jump for the coin.
-- **Grumps** patrol the walkways. Land on one to squash it for a few seconds;
-  touch one and you are stunned and knocked back.
-- The middle floor dip hides two easy coins and costs a small jump to leave.
+- **Six pit gaps** (three per side) drop you back to the last safe ground. Falling
+  costs time, not coins; look for the coin arcs over each pit.
+- **The raised centre bridge** is where both halves meet. The `?` blocks above it
+  are the riskiest pickups — hop onto a block, then jump for the high coins.
+- **Grumps** patrol the walkways and platforms. Land on one to squash it for a few
+  seconds; touch one and you are stunned and knocked back.
 
 ## How it works
 
@@ -116,7 +119,7 @@ public/index.html    Home, lobby, HUD, results
 public/style.css     All styling
 public/js/main.js    Screen flow, room lifecycle, HUD/results rendering
 public/js/game.js    Fixed-step platformer simulation and network events
-public/js/render.js  Canvas art for the arena, runners, coins and effects
+public/js/render.js  Canvas art for the course, runners, coins and effects
 public/js/input.js   Keyboard and gamepad input
 public/js/net.js     Tiny WebSocket client
 ```

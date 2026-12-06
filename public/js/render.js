@@ -3,7 +3,7 @@
  * image assets and stays sharp at any canvas size.
  */
 
-import { TILE, COLS, ROWS, WIDTH, HEIGHT } from '../shared/level.js';
+import { TILE, COLS, ROWS, WIDTH, HEIGHT, VIEW_WIDTH } from '../shared/level.js';
 
 const TAU = Math.PI * 2;
 
@@ -84,16 +84,16 @@ export class Renderer {
 
   resize() {
     const rect = this.canvas.getBoundingClientRect();
-    const cssWidth = rect.width || WIDTH;
+    const cssWidth = rect.width || VIEW_WIDTH;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const scale = (cssWidth * dpr) / WIDTH;
-    const width = Math.max(1, Math.round(WIDTH * scale));
-    const height = Math.max(1, Math.round((WIDTH * scale * HEIGHT) / WIDTH));
+    const scale = (cssWidth * dpr) / VIEW_WIDTH;
+    const width = Math.max(1, Math.round(VIEW_WIDTH * scale));
+    const height = Math.max(1, Math.round((width * HEIGHT) / VIEW_WIDTH));
     if (this.canvas.width !== width || this.canvas.height !== height) {
       this.canvas.width = width;
       this.canvas.height = height;
     }
-    this.scale = width / WIDTH;
+    this.scale = width / VIEW_WIDTH;
   }
 
   // -------------------------------------------------------------------------
@@ -114,23 +114,14 @@ export class Renderer {
     g.fillStyle = sky;
     g.fillRect(0, 0, WIDTH, HEIGHT);
 
-    // Sun
-    const glow = g.createRadialGradient(1076, 78, 8, 1076, 78, 170);
-    glow.addColorStop(0, 'rgba(255, 247, 196, 0.85)');
-    glow.addColorStop(0.45, 'rgba(255, 240, 170, 0.22)');
-    glow.addColorStop(1, 'rgba(255, 240, 170, 0)');
-    g.fillStyle = glow;
-    g.fillRect(860, 0, 420, 300);
-    g.fillStyle = '#fff5c8';
-    g.beginPath();
-    g.arc(1076, 78, 40, 0, TAU);
-    g.fill();
-
-    this.drawCloud(g, 120, 92, 1.05, 0.9);
-    this.drawCloud(g, 392, 58, 0.7, 0.75);
-    this.drawCloud(g, 668, 132, 0.92, 0.85);
-    this.drawCloud(g, 918, 168, 0.58, 0.65);
-    this.drawCloud(g, 250, 205, 0.5, 0.5);
+    for (let x = 120; x < WIDTH; x += 360) {
+      const i = Math.round(x / 360);
+      this.drawCloud(g, x, 52 + (i % 4) * 34, 0.6 + (i % 3) * 0.16, 0.7 + (i % 2) * 0.12);
+    }
+    for (let x = 300; x < WIDTH; x += 520) {
+      const i = Math.round(x / 520);
+      this.drawCloud(g, x, 168 + (i % 3) * 22, 0.42 + (i % 2) * 0.12, 0.5);
+    }
 
     // Distant hills
     this.drawHillBand(g, 452, 210, '#8fd39f', 0.55);
@@ -138,19 +129,8 @@ export class Renderer {
     this.drawHillBand(g, 470, 118, '#5fb273', 0.85);
 
     // Bushes tucked behind the ground
-    for (const [x, r] of [
-      [36, 30],
-      [120, 24],
-      [250, 34],
-      [330, 26],
-      [470, 30],
-      [620, 24],
-      [700, 32],
-      [820, 26],
-      [960, 32],
-      [1100, 26],
-      [1200, 34],
-    ]) {
+    for (let x = 36; x < WIDTH; x += 96) {
+      const r = 22 + (x % 5) * 2;
       g.fillStyle = '#3f9e56';
       g.beginPath();
       g.arc(x, 452, r, Math.PI, 0);
@@ -180,6 +160,22 @@ export class Renderer {
       g.fillStyle = '#3f2412';
       g.fillRect(px + 8, 14 * TILE + 17, 4, 3);
       g.fillRect(px + 21, 14 * TILE + 24, 5, 3);
+    }
+
+    // Real pits: both floor rows are missing, so give the gap a dark chasm.
+    for (let tx = 0; tx < COLS; tx++) {
+      if (this.level.tiles[14][tx] !== '.' || this.level.tiles[15][tx] !== '.') continue;
+      const px = tx * TILE;
+      const chasm = g.createLinearGradient(0, 14 * TILE, 0, HEIGHT);
+      chasm.addColorStop(0, '#1b1009');
+      chasm.addColorStop(0.45, '#2e190d');
+      chasm.addColorStop(1, '#120a06');
+      g.fillStyle = chasm;
+      g.fillRect(px, 14 * TILE, TILE, HEIGHT - 14 * TILE);
+      g.fillStyle = 'rgba(255, 255, 255, 0.06)';
+      g.fillRect(px, 14 * TILE, TILE, 2);
+      g.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      g.fillRect(px, 14 * TILE, 3, HEIGHT - 14 * TILE);
     }
 
     for (let ty = 0; ty < ROWS; ty++) {
@@ -219,16 +215,10 @@ export class Renderer {
     g.save();
     g.globalAlpha = alpha;
     g.fillStyle = color;
-    const spots = [
-      [-40, 1.1],
-      [190, 0.75],
-      [430, 1.25],
-      [700, 0.9],
-      [950, 1.15],
-      [1210, 0.8],
-      [1380, 1],
-    ];
-    for (const [x, size] of spots) {
+    const step = 260;
+    for (let i = 0; i < Math.ceil(WIDTH / step) + 2; i++) {
+      const x = -40 + i * step;
+      const size = 0.78 + ((i * 7) % 5) * 0.11;
       g.beginPath();
       g.arc(x, baseY, height * size, Math.PI, 0);
       g.fill();
@@ -368,7 +358,11 @@ export class Renderer {
       ctx.translate((Math.random() * 2 - 1) * s, (Math.random() * 2 - 1) * s);
     }
 
-    ctx.drawImage(this.backdrop, 0, 0);
+    const cameraX = Math.max(0, Math.min(WIDTH - VIEW_WIDTH, game.cameraX || 0));
+    ctx.drawImage(this.backdrop, cameraX, 0, VIEW_WIDTH, HEIGHT, 0, 0, VIEW_WIDTH, HEIGHT);
+    this.drawSun(ctx);
+    ctx.translate(-cameraX, 0);
+
     this.drawBlocks(ctx, game);
     this.drawCoins(ctx, game);
     this.drawEnemies(ctx, game);
@@ -377,6 +371,21 @@ export class Renderer {
     this.drawPopups(ctx, game);
 
     ctx.restore();
+  }
+
+  drawSun(ctx) {
+    const x = VIEW_WIDTH - 204;
+    const y = 78;
+    const glow = ctx.createRadialGradient(x, y, 8, x, y, 170);
+    glow.addColorStop(0, 'rgba(255, 247, 196, 0.85)');
+    glow.addColorStop(0.45, 'rgba(255, 240, 170, 0.22)');
+    glow.addColorStop(1, 'rgba(255, 240, 170, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - 216, 0, 420, 300);
+    ctx.fillStyle = '#fff5c8';
+    ctx.beginPath();
+    ctx.arc(x, y, 40, 0, TAU);
+    ctx.fill();
   }
 
   drawBlocks(ctx, game) {
