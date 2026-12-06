@@ -4,6 +4,7 @@
 
 import { MATCH_SECONDS, buildLevel } from '../shared/level.js';
 import { APP_VERSION } from '../shared/version.js';
+import { AudioEngine } from './audio.js';
 import { Game } from './game.js';
 import { Input } from './input.js';
 import { Net } from './net.js';
@@ -47,6 +48,8 @@ const elements = {
   touchLeft: $('touch-left'),
   touchRight: $('touch-right'),
   touchJump: $('touch-jump'),
+  touchGrab: $('touch-grab'),
+  sound: $('btn-sound'),
 
   hud: $('hud'),
   hudLeft: $('hud-left'),
@@ -77,6 +80,7 @@ const elements = {
 };
 
 const input = new Input({ onGamepadChange: updatePadStatus });
+const audio = new AudioEngine();
 
 const state = {
   net: null,
@@ -159,6 +163,7 @@ function showHome() {
   elements.countdown.classList.add('hidden');
   document.body.classList.remove('touch-active');
   clearPowerHud();
+  audio.stopMusic();
   closeResults();
   clearTimeout(closeTimer);
 }
@@ -188,6 +193,7 @@ function showLobby() {
   elements.results.classList.add('hidden');
   document.body.classList.remove('touch-active');
   clearPowerHud();
+  audio.stopMusic();
 }
 
 function showMatch() {
@@ -197,6 +203,7 @@ function showMatch() {
   elements.results.classList.add('hidden');
   document.body.classList.add('touch-active');
   clearPowerHud();
+  audio.startMusic();
 }
 
 function goHome() {
@@ -239,6 +246,7 @@ function goHome() {
 
 async function enterRoom(mode, { solo = false } = {}) {
   if (state.busy) return;
+  audio.unlock();
 
   const name = (elements.name.value || '').trim().slice(0, 14) || 'Player';
   elements.name.value = name;
@@ -279,6 +287,8 @@ async function enterRoom(mode, { solo = false } = {}) {
         {
           onPick: (kind, id) => state.net?.send({ t: 'pick', kind, id }),
           onState: (position) => state.net?.send({ t: 'pos', ...position }),
+          onGrab: () => state.net?.send({ t: 'grab' }),
+          onSound: (name) => audio.sfx(name),
           onHud: renderHud,
         },
         input
@@ -360,6 +370,14 @@ const handlers = {
 
   take(msg) {
     state.game?.applyTake(msg);
+  },
+
+  grab(msg) {
+    state.game?.applyGrab(msg);
+  },
+
+  thrown(msg) {
+    state.game?.applyThrown(msg);
   },
 
   respawn(msg) {
@@ -663,6 +681,8 @@ function showResults(msg) {
   );
   const allTied = results.length > 1 && new Set(results.map((r) => r.score)).size === 1;
   const iWon = winners.has(state.youId);
+  audio.stopMusic();
+  audio.sfx(iWon ? 'win' : 'lose');
 
   elements.resultsKicker.textContent = reason === 'left' ? 'Rival left' : 'Time!';
   if (reason === 'left') elements.resultsTitle.textContent = 'Rival bailed';
@@ -931,10 +951,17 @@ elements.exit.addEventListener('click', goHome);
 bindTouchButton(elements.touchLeft, () => input.setTouchLeft(true), () => input.setTouchLeft(false));
 bindTouchButton(elements.touchRight, () => input.setTouchRight(true), () => input.setTouchRight(false));
 bindTouchButton(elements.touchJump, () => input.setTouchJump(true), () => input.setTouchJump(false));
+bindTouchButton(elements.touchGrab, () => input.setTouchGrab(true), () => input.setTouchGrab(false));
 window.addEventListener('blur', () => {
-  for (const element of [elements.touchLeft, elements.touchRight, elements.touchJump]) {
+  for (const element of [elements.touchLeft, elements.touchRight, elements.touchJump, elements.touchGrab]) {
     element?.classList.remove('pressed');
   }
+});
+
+elements.sound.addEventListener('click', () => {
+  audio.unlock();
+  audio.toggleMuted();
+  updateSoundButton();
 });
 
 elements.help.addEventListener('click', () => {
@@ -949,10 +976,21 @@ window.addEventListener('pagehide', () => {
   if (state.net) state.net.send({ t: 'leave' });
 });
 
+function updateSoundButton() {
+  if (!elements.sound) return;
+  elements.sound.textContent = audio.muted ? 'Sound: off' : 'Sound: on';
+  elements.sound.setAttribute('aria-pressed', String(audio.muted));
+  elements.sound.setAttribute(
+    'aria-label',
+    audio.muted ? 'Sound is off. Click to enable sound.' : 'Sound is on. Click to mute sound.'
+  );
+}
+
 // Boot
 for (const label of document.querySelectorAll('[data-app-version]')) {
   label.textContent = `v${APP_VERSION}`;
 }
+updateSoundButton();
 
 try {
   const savedName = localStorage.getItem(NAME_KEY);

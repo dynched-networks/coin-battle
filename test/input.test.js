@@ -15,11 +15,11 @@ const setButton = (pad, index, pressed, value = pressed ? 1 : 0) => {
   pad.buttons[index] = button(pressed, value);
 };
 
-test('maps the stick, D-pad and primary face buttons', () => {
-  assert.deepEqual(readGamepad(null), { left: false, right: false, jump: false });
+test('maps the stick, D-pad and face buttons', () => {
+  assert.deepEqual(readGamepad(null), { left: false, right: false, jump: false, grab: false });
 
   const pad = makePad();
-  assert.deepEqual(readGamepad(pad), { left: false, right: false, jump: false });
+  assert.deepEqual(readGamepad(pad), { left: false, right: false, jump: false, grab: false });
 
   pad.axes[0] = -0.5;
   assert.equal(readGamepad(pad).left, true);
@@ -48,6 +48,7 @@ test('maps the stick, D-pad and primary face buttons', () => {
   assert.equal(readGamepad(pad).jump, false);
   setButton(pad, 2, true);
   assert.equal(readGamepad(pad).jump, false, 'secondary face button does not jump');
+  assert.equal(readGamepad(pad).grab, true, 'secondary face button grabs');
 });
 
 test('recognizes Nintendo controller ids', () => {
@@ -91,6 +92,10 @@ test('merges keyboard, gamepad and touch input and registers a new pad first pre
   assert.equal(input.left, true);
   press('ArrowLeft', false);
   assert.equal(input.left, false);
+  press('KeyE', true);
+  assert.equal(input.takeGrab(), true);
+  press('KeyE', false);
+  assert.equal(input.takeGrab(), false, 'grab is edge-triggered');
 
   input.setTouchRight(true);
   assert.equal(input.right, true);
@@ -103,6 +108,9 @@ test('merges keyboard, gamepad and touch input and registers a new pad first pre
   assert.equal(input.takeJump(), true);
   input.setTouchJump(false);
   assert.equal(input.jumpHeld, false);
+  input.setTouchGrab(true);
+  assert.equal(input.takeGrab(), true);
+  input.setTouchGrab(false);
 
   // Browsers expose a pad on the first button press; that press should jump.
   const firstPad = makePad({ id: 'Nintendo Switch Pro Controller' });
@@ -125,6 +133,12 @@ test('merges keyboard, gamepad and touch input and registers a new pad first pre
   input.poll();
   assert.equal(input.takeJump(), true, 'right face button jumps');
   setButton(firstPad, 1, false);
+  input.poll();
+
+  setButton(firstPad, 2, true);
+  input.poll();
+  assert.equal(input.takeGrab(), true, 'secondary face button grabs');
+  setButton(firstPad, 2, false);
   input.poll();
 
   input.enabled = false;

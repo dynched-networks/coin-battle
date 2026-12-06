@@ -7,6 +7,7 @@
 const LEFT = new Set(['ArrowLeft', 'KeyA']);
 const RIGHT = new Set(['ArrowRight', 'KeyD']);
 const JUMP = new Set(['Space', 'KeyW', 'ArrowUp', 'KeyZ']);
+const GRAB = new Set(['KeyE', 'KeyF']);
 
 const STICK_DEADZONE = 0.3;
 // Standard gamepad layout: 14 is D-pad left, 15 is D-pad right.
@@ -16,6 +17,7 @@ const DPAD_RIGHT = 15;
 // one. A Switch Pro labels those B and A (the reverse of Xbox), so accepting
 // both means either primary face button jumps without a remap.
 const JUMP_BUTTONS = [0, 1];
+const GRAB_BUTTON = 2;
 const NINTENDO_ID = /nintendo|switch|joy-con|pro controller|057e/i;
 
 function isTypingTarget(target) {
@@ -37,7 +39,7 @@ export function isNintendoPad(pad) {
  * checked without physical hardware.
  */
 export function readGamepad(pad) {
-  if (!pad || !pad.connected) return { left: false, right: false, jump: false };
+  if (!pad || !pad.connected) return { left: false, right: false, jump: false, grab: false };
   const axis = Number(pad.axes?.[0]) || 0;
   const pressed = (index) => {
     const button = pad.buttons?.[index];
@@ -47,6 +49,7 @@ export function readGamepad(pad) {
     left: axis < -STICK_DEADZONE || pressed(DPAD_LEFT),
     right: axis > STICK_DEADZONE || pressed(DPAD_RIGHT),
     jump: JUMP_BUTTONS.some((index) => pressed(index)),
+    grab: pressed(GRAB_BUTTON),
   };
 }
 
@@ -78,13 +81,16 @@ export class Input {
     this.keyLeft = false;
     this.keyRight = false;
     this.keyJumpHeld = false;
+    this.grabPressed = false;
     this.padLeft = false;
     this.padRight = false;
     this.padJumpHeld = false;
     this.padJumpDown = false;
+    this.padGrabDown = false;
     this.touchLeft = false;
     this.touchRight = false;
     this.touchJumpHeld = false;
+    this.touchGrabHeld = false;
     this.pad = null;
     this.padKey = '';
     this.onGamepadChange = onGamepadChange;
@@ -95,9 +101,11 @@ export class Input {
       this.keyLeft = false;
       this.keyRight = false;
       this.keyJumpHeld = false;
+      this.grabPressed = false;
       this.touchLeft = false;
       this.touchRight = false;
       this.touchJumpHeld = false;
+      this.touchGrabHeld = false;
       this.refresh();
     };
     this.onGamepadConnected = () => this.poll();
@@ -128,11 +136,15 @@ export class Input {
     this._enabled = next;
     if (next) {
       // A button already held when input turns on is not a new press.
-      this.padJumpDown = readGamepad(this.pad).jump;
+      const padState = readGamepad(this.pad);
+      this.padJumpDown = padState.jump;
+      this.padGrabDown = padState.grab;
       this.touchLeft = false;
       this.touchRight = false;
       this.touchJumpHeld = false;
+      this.touchGrabHeld = false;
       this.jumpPressed = false;
+      this.grabPressed = false;
       this.refresh();
     } else {
       this.clear();
@@ -145,7 +157,8 @@ export class Input {
     const isLeft = LEFT.has(code);
     const isRight = RIGHT.has(code);
     const isJump = JUMP.has(code);
-    if (!isLeft && !isRight && !isJump) return;
+    const isGrab = GRAB.has(code);
+    if (!isLeft && !isRight && !isJump && !isGrab) return;
 
     event.preventDefault();
 
@@ -155,6 +168,7 @@ export class Input {
       if (down && !event.repeat) this.jumpPressed = true;
       this.keyJumpHeld = down;
     }
+    if (isGrab && down && !event.repeat) this.grabPressed = true;
     this.refresh();
   }
 
@@ -181,6 +195,12 @@ export class Input {
     this.refresh();
   }
 
+  setTouchGrab(down) {
+    const next = this.enabled && Boolean(down);
+    if (next && !this.touchGrabHeld) this.grabPressed = true;
+    this.touchGrabHeld = next;
+  }
+
   poll() {
     const pad = connectedGamepad();
     this.setPad(pad);
@@ -191,14 +211,16 @@ export class Input {
       this.padRight = state.right;
       this.padJumpHeld = state.jump;
       if (state.jump && !this.padJumpDown) this.jumpPressed = true;
+      if (state.grab && !this.padGrabDown) this.grabPressed = true;
     } else {
       this.padLeft = false;
       this.padRight = false;
       this.padJumpHeld = false;
     }
-    // Track the button even while disabled so starting a match with jump held
-    // does not fire an unintended jump.
+    // Track the buttons even while disabled so starting a match with one held
+    // does not fire an unintended action.
     this.padJumpDown = state.jump;
+    this.padGrabDown = state.grab;
     this.refresh();
   }
 
@@ -220,6 +242,13 @@ export class Input {
     return pressed;
   }
 
+  /** True once per grab/throw press. */
+  takeGrab() {
+    const pressed = this.grabPressed;
+    this.grabPressed = false;
+    return pressed;
+  }
+
   clear() {
     this.keyLeft = false;
     this.keyRight = false;
@@ -230,9 +259,13 @@ export class Input {
     this.touchLeft = false;
     this.touchRight = false;
     this.touchJumpHeld = false;
+    this.touchGrabHeld = false;
     this.jumpPressed = false;
+    this.grabPressed = false;
     // A held button should not count as a fresh press on the next frame.
-    this.padJumpDown = readGamepad(this.pad).jump;
+    const padState = readGamepad(this.pad);
+    this.padJumpDown = padState.jump;
+    this.padGrabDown = padState.grab;
     this.refresh();
   }
 }

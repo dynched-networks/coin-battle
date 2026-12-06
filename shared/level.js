@@ -26,6 +26,7 @@ export const BLOCK_REWARD = 3;
 export const POWER_RESPAWN_MS = 18000;
 export const MAX_PLAYERS = 2;
 export const CLAIM_RADIUS = 130;
+export const GRAB_RADIUS = 62;
 
 export const POWER_TYPES = {
   sprint: {

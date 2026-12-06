@@ -32,6 +32,7 @@
             <span id="pad-status-text">Controller connected</span>
           </span>
           <span class="pill-live"><i></i> Online rooms</span>
+          <button class="link-btn" id="btn-sound" type="button" aria-pressed="false">Sound: on</button>
           <button class="link-btn" id="btn-help" type="button">How to play</button>
         </div>
       </header>
@@ -169,7 +170,7 @@
           </div>
 
           <div class="match-bar hidden" id="match-bar">
-            <p><span class="keyboard-hint"><span class="key">A</span><span class="key">D</span> move <span class="key wide">space</span> jump</span><span class="touch-hint">Touch controls below</span><span class="dot-sep">·</span> Most coins when time runs out wins.</p>
+            <p><span class="keyboard-hint"><span class="key">A</span><span class="key">D</span> move <span class="key wide">space</span> jump <span class="key">E</span> grab / throw</span><span class="touch-hint">Touch controls below</span><span class="dot-sep">·</span> Most coins when time runs out wins.</p>
             <button class="link-btn subtle" id="btn-leave-match" type="button">Leave battle</button>
           </div>
 
@@ -202,7 +203,10 @@
         <button class="touch-btn touch-dir" id="touch-left" type="button" aria-label="Move left">←</button>
         <button class="touch-btn touch-dir" id="touch-right" type="button" aria-label="Move right">→</button>
       </div>
-      <button class="touch-btn touch-jump" id="touch-jump" type="button" aria-label="Jump">Jump</button>
+      <div class="touch-actions">
+        <button class="touch-btn touch-grab" id="touch-grab" type="button" aria-label="Grab or throw">Grab</button>
+        <button class="touch-btn touch-jump" id="touch-jump" type="button" aria-label="Jump">Jump</button>
+      </div>
     </div>
 
     <!-- ============================ HELP ============================ -->
@@ -218,16 +222,18 @@
             <p>Two players, one course, two minutes. The player holding the most coins when the clock hits zero wins the round.</p>
             <p>Coins respawn around Golden Gulch every few seconds. Gold <span class="inline-block">?</span> blocks pay out <strong>+3</strong> to each player on an 8-second cooldown, so they are worth circling back for.</p>
             <p>Power-ups float above the route: <strong>Sprint</strong> is a speed burst, <strong>Shield</strong> absorbs one grump hit, and <strong>Double Jump</strong> adds an air jump. Power-ups return after 18 seconds; spring pads are always ready.</p>
+            <p>Get close to your rival and press <strong>E</strong> (or the Grab button) to hoist them up. Press it again to throw them. A carried rival can be tossed into a pit or across the course.</p>
           </section>
           <section>
             <h3>Controls</h3>
             <ul class="key-list">
               <li><span><span class="key">A</span><span class="key">D</span> or <span class="key">←</span><span class="key">→</span></span><span>Move</span></li>
               <li><span><span class="key wide">space</span> or <span class="key">W</span></span><span>Jump (hold for height)</span></li>
-              <li><span>Gamepad</span><span>Left stick or D-pad to move; either primary face button to jump</span></li>
-              <li><span>Touch</span><span>On phones and tablets: on-screen D-pad to move, Jump to leap</span></li>
+              <li><span><span class="key">E</span> or <span class="key">F</span></span><span>Grab / throw a nearby rival</span></li>
+              <li><span>Gamepad</span><span>Left stick or D-pad to move; primary face button to jump; west face button to grab / throw</span></li>
+              <li><span>Touch</span><span>On phones and tablets: on-screen D-pad, Jump, and Grab</span></li>
             </ul>
-            <p class="micro">Keyboard, a USB/Bluetooth controller, or the on-screen controls on a phone or tablet. Two players, two machines, one room code.</p>
+            <p class="micro">Keyboard, a USB/Bluetooth controller, or the on-screen controls on a phone or tablet. Use the Sound button in the top bar to mute effects and music. Two players, two machines, one room code.</p>
             <p class="micro">For a controller, press a button after the page loads so the browser detects it.</p>
           </section>
           <section>

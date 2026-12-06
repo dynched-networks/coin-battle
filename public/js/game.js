@@ -176,6 +176,8 @@ export class Game {
           blockCooldowns: new Map(),
           power: null,
           airJumps: 0,
+          carryingId: null,
+          heldBy: null,
         };
         this.players.set(info.id, player);
       } else {
@@ -268,6 +270,8 @@ export class Game {
     player.blockCooldowns.clear();
     player.power = null;
     player.airJumps = 0;
+    player.carryingId = null;
+    player.heldBy = null;
     if (player.id === this.youId) this.snapCamera();
   }
 
@@ -365,6 +369,7 @@ export class Game {
       }
       const by = this.players.get(msg.by);
       if (coin && by) this.popup(coin.x, coin.y - 20, '+1', by.color);
+      if (by?.id === this.youId) this.callbacks.onSound?.('coin');
     } else if (msg.kind === 'block') {
       const block = this.blocks.get(msg.id);
       if (block) {
@@ -373,12 +378,18 @@ export class Game {
       }
       const by = this.players.get(msg.by);
       if (block && by) this.popup(block.x, block.y - 28, `+${msg.reward ?? 3}`, by.color);
-      if (by && by.id === this.youId) by.blockCooldowns.set(msg.id, performance.now() + 8000);
+      if (by && by.id === this.youId) {
+        by.blockCooldowns.set(msg.id, performance.now() + 8000);
+        this.callbacks.onSound?.('block');
+      }
     } else if (msg.kind === 'power') {
       const power = this.powerups.get(msg.id);
       if (power) power.taken = true;
       const by = this.players.get(msg.by);
-      if (by) this.grantPower(by, msg.type, msg.durationMs);
+      if (by) {
+        this.grantPower(by, msg.type, msg.durationMs);
+        if (by.id === this.youId) this.callbacks.onSound?.('power');
+      }
     }
   }
 
@@ -421,6 +432,49 @@ export class Game {
       coin.taken = false;
       coin.hidden = false;
       this.burst(coin.x, coin.y, '#ffe27a', 5, 90);
+    }
+  }
+
+  applyGrab(msg) {
+    const carrier = this.players.get(msg.by);
+    const target = this.players.get(msg.target);
+    if (!carrier || !target) return;
+
+    carrier.carryingId = target.id;
+    target.heldBy = carrier.id;
+    target.vx = 0;
+    target.vy = 0;
+    target.grounded = false;
+    target.jumping = false;
+
+    if (target.id === this.youId) this.input.clear();
+    this.callbacks.onSound?.('grab');
+    const cx = target.x + target.w / 2;
+    if (carrier.id === this.youId) this.popup(cx, carrier.y - 10, 'gotcha!', '#ffd75e');
+    else if (target.id === this.youId) this.popup(cx, target.y - 10, 'picked up!', '#ffd75e');
+  }
+
+  applyThrown(msg) {
+    const carrier = this.players.get(msg.by);
+    const target = this.players.get(msg.target);
+    if (!carrier || !target) return;
+
+    carrier.carryingId = null;
+    target.heldBy = null;
+    target.vx = clamp(Number(msg.vx) || 0, -900, 900);
+    target.vy = clamp(Number(msg.vy) || -300, -1100, 600);
+    target.grounded = false;
+    target.jumping = false;
+    target.invulnUntil = performance.now() + 700;
+
+    this.callbacks.onSound?.('throw');
+    const cx = target.x + target.w / 2;
+    if (target.id === this.youId) {
+      this.input.clear();
+      this.snapCamera();
+      this.popup(cx, target.y - 10, 'thrown!', '#ffb86b');
+    } else if (carrier.id === this.youId) {
+      this.popup(cx, target.y - 10, 'away!', '#ffd75e');
     }
   }
 
@@ -504,6 +558,7 @@ export class Game {
       this.mode = 'playing';
       this.goUntil = now + 700;
       this.input.takeJump();
+      this.callbacks.onSound?.('go');
     }
 
     if (this.mode === 'playing' || this.mode === 'countdown') {
@@ -529,17 +584,22 @@ export class Game {
     }
 
     this.updateRemote(dt);
+    this.updateCarry();
     this.updateEnemies(dt);
     this.updateEffects(dt);
     this.shake = Math.max(0, this.shake - dt * 18);
 
     if (this.mode === 'playing') {
-      this.acc += dt;
-      let steps = 0;
-      while (this.acc >= FIXED_STEP && steps < 5) {
-        this.step(FIXED_STEP);
-        this.acc -= FIXED_STEP;
-        steps += 1;
+      if (this.localPlayer()?.heldBy) {
+        this.acc = 0;
+      } else {
+        this.acc += dt;
+        let steps = 0;
+        while (this.acc >= FIXED_STEP && steps < 5) {
+          this.step(FIXED_STEP);
+          this.acc -= FIXED_STEP;
+          steps += 1;
+        }
       }
     } else {
       this.acc = 0;
@@ -559,6 +619,43 @@ export class Game {
       player.vx = player.peerVx || 0;
       player.grounded = player.peerAnim !== 'jump';
       player.runPhase += Math.abs(player.vx) * dt * 0.06;
+    }
+  }
+
+  updateCarry() {
+    const local = this.localPlayer();
+    if (!local) return;
+
+    if (local.carryingId) {
+      const held = this.players.get(local.carryingId);
+      if (!held) {
+        local.carryingId = null;
+      } else {
+        held.x = local.x + local.w / 2 - held.w / 2;
+        held.y = local.y - held.h + 2;
+        held.vx = 0;
+        held.vy = 0;
+        held.grounded = false;
+        held.jumping = false;
+        held.targetX = held.x;
+        held.targetY = held.y;
+      }
+    }
+
+    if (local.heldBy) {
+      const carrier = this.players.get(local.heldBy);
+      if (!carrier) {
+        local.heldBy = null;
+      } else {
+        local.x = carrier.x + carrier.w / 2 - local.w / 2;
+        local.y = carrier.y - local.h + 2;
+        local.vx = 0;
+        local.vy = 0;
+        local.grounded = false;
+        local.jumping = false;
+        local.targetX = local.x;
+        local.targetY = local.y;
+      }
     }
   }
 
@@ -587,6 +684,9 @@ export class Game {
     const power = this.activePower(player, now);
     const sprinting = power?.type === 'sprint';
 
+    const grabPressed = this.input.takeGrab();
+    if (grabPressed && !stunned) this.callbacks.onGrab?.();
+
     if (!stunned) {
       if (this.input.takeJump()) player.jumpBuffer = JUMP_BUFFER;
     } else {
@@ -597,7 +697,7 @@ export class Game {
     else player.coyote = Math.max(0, player.coyote - dt);
 
     if (direction !== 0) {
-      const boost = sprinting ? SPRINT_MULT : 1;
+      const boost = (sprinting ? SPRINT_MULT : 1) * (player.carryingId ? 0.72 : 1);
       const max = (player.grounded ? RUN_MAX : AIR_MAX) * boost;
       const accel = (player.grounded ? RUN_ACCEL : AIR_ACCEL) * boost;
       player.vx = approach(player.vx, direction * max, accel * dt);
@@ -613,6 +713,7 @@ export class Game {
       player.jumpBuffer = 0;
       player.jumping = true;
       this.dust(player.x + player.w / 2, player.y + player.h, 4, 0.5);
+      this.callbacks.onSound?.('jump');
     }
 
     if (player.jumpBuffer > 0 && !player.grounded && player.airJumps > 0 && !stunned) {
@@ -622,6 +723,7 @@ export class Game {
       player.jumping = true;
       this.burst(player.x + player.w / 2, player.y + player.h - 4, '#ff9ff3', 10, 160);
       this.popup(player.x + player.w / 2, player.y - 8, 'double!', '#ffb8f6');
+      this.callbacks.onSound?.('double');
     }
 
     // Only a jump the player started gets cut short; stomp bounces and stun
@@ -648,6 +750,7 @@ export class Game {
         this.burst(player.x + player.w / 2, player.y + player.h, '#b7ff8a', 12, 190);
         this.popup(player.x + player.w / 2, player.y - 8, 'boing!', '#b7ff8a');
         this.shake = Math.max(this.shake, 3);
+        this.callbacks.onSound?.('spring');
       } else {
         if (result.landed && !player.grounded) {
           player.squash = Math.min(0.5, fallSpeed / 1900);
@@ -853,6 +956,7 @@ export class Game {
         enemy.squashUntil = now + 5000;
         this.burst(enemy.x + enemy.w / 2, enemy.y + 8, '#c6a6ff', 9, 170);
         this.shake = Math.max(this.shake, 3);
+        this.callbacks.onSound?.('stomp');
       } else if (power?.type === 'shield') {
         player.power = null;
         player.airJumps = 0;
@@ -865,6 +969,7 @@ export class Game {
         this.shake = Math.max(this.shake, 5);
         this.burst(player.x + player.w / 2, player.y + 10, '#7ee8ff', 14, 210);
         this.popup(player.x + player.w / 2, player.y - 10, 'shield saved!', '#7ee8ff');
+        this.callbacks.onSound?.('shield');
       } else {
         player.stunUntil = now + STUN_MS;
         player.invulnUntil = now + STUN_INVULN_MS;
@@ -876,6 +981,7 @@ export class Game {
         this.shake = Math.max(this.shake, 6);
         this.burst(player.x + player.w / 2, player.y + 12, '#ff9d7a', 9, 180);
         this.popup(player.x + player.w / 2, player.y - 8, 'stunned', '#ff9d7a');
+        this.callbacks.onSound?.('hurt');
       }
       break;
     }

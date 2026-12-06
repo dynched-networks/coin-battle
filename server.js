@@ -23,6 +23,7 @@ import {
   CLAIM_RADIUS,
   COIN_RESPAWN_MS,
   COUNTDOWN_MS,
+  GRAB_RADIUS,
   MAX_PLAYERS,
   MATCH_SECONDS,
   PLAYER,
@@ -129,6 +130,9 @@ const server = http.createServer(async (req, res) => {
 
 const COLORS = ['#2ec4b6', '#ff6b6b'];
 const WS_OPEN = 1;
+const CARRY_MS = 5000;
+const THROW_VX = 560;
+const THROW_VY = -430;
 
 function makeCode() {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -209,6 +213,7 @@ function resetWorld(room) {
   for (const coin of level.coins) room.coinState.set(coin.id, null);
   for (const power of level.powerups) room.powerState.set(power.id, null);
   room.blockUse.clear();
+  room.carryUntil = 0;
 }
 
 function startMatch(room) {
@@ -222,6 +227,9 @@ function startMatch(room) {
     player.score = 0;
     player.ready = false;
     player.pos = null;
+    player.face = 1;
+    player.carrying = null;
+    player.carriedBy = null;
   }
   broadcast(room, {
     t: 'begin',
@@ -236,7 +244,12 @@ function startMatch(room) {
 function endMatch(room, reason) {
   if (room.phase === 'over') return;
   room.phase = 'over';
-  for (const player of room.players.values()) player.ready = false;
+  room.carryUntil = 0;
+  for (const player of room.players.values()) {
+    player.ready = false;
+    player.carrying = null;
+    player.carriedBy = null;
+  }
   const results = playerList(room)
     .map(({ id, name, slot, score, color }) => ({ id, name, slot, score, color }))
     .sort((a, b) => b.score - a.score);
@@ -281,6 +294,7 @@ function handleJoin(ws, msg) {
       coinState: new Map(),
       powerState: new Map(),
       blockUse: new Map(),
+      carryUntil: 0,
     };
     rooms.set(room.code, room);
   } else {
@@ -320,6 +334,9 @@ function handleJoin(ws, msg) {
     ready: false,
     score: 0,
     pos: null,
+    face: 1,
+    carrying: null,
+    carriedBy: null,
     lastRelayAt: 0,
     ws,
   };
@@ -377,6 +394,7 @@ function handlePosition(room, player, msg) {
     y: Math.max(-80, Math.min(HEIGHT + 80, y)),
   };
   player.pos = pos;
+  player.face = msg.face === -1 ? -1 : 1;
   const now = Date.now();
   if (now - player.lastRelayAt < 30) return;
   player.lastRelayAt = now;
@@ -490,12 +508,73 @@ function handlePick(room, player, msg) {
   });
 }
 
+function releaseCarried(room, carrier, reason) {
+  const target = carrier.carrying ? room.players.get(carrier.carrying) : null;
+  carrier.carrying = null;
+  room.carryUntil = 0;
+  if (!target) return;
+  target.carriedBy = null;
+  const face = carrier.face === -1 ? -1 : 1;
+  const timeout = reason === 'timeout';
+  broadcast(room, {
+    t: 'thrown',
+    by: carrier.id,
+    target: target.id,
+    vx: timeout ? 0 : face * THROW_VX,
+    vy: timeout ? -150 : THROW_VY,
+    reason,
+    serverNow: Date.now(),
+  });
+}
+
+function handleGrab(room, player) {
+  if (room.phase !== 'playing' || player.carriedBy) return;
+  if (player.carrying) {
+    releaseCarried(room, player, 'throw');
+    return;
+  }
+
+  const target = [...room.players.values()].find((p) => p.id !== player.id);
+  if (!target || target.carrying || target.carriedBy) return;
+  if (!player.pos || !target.pos) return;
+
+  const targetCenter = {
+    x: target.pos.x + PLAYER.w / 2,
+    y: target.pos.y + PLAYER.h / 2,
+  };
+  if (distanceToPlayer(player, targetCenter) > GRAB_RADIUS) {
+    err(player.ws, 'TOO_FAR', 'Move closer to grab your rival.');
+    return;
+  }
+
+  player.carrying = target.id;
+  target.carriedBy = player.id;
+  room.carryUntil = Date.now() + CARRY_MS;
+  broadcast(room, {
+    t: 'grab',
+    by: player.id,
+    target: target.id,
+    serverNow: Date.now(),
+  });
+}
+
 /** Called when a socket leaves a room, for any reason. */
 function handleDetach(ws) {
   const room = rooms.get(ws.roomCode);
   if (!room) return;
   const player = room.players.get(ws.playerId);
   if (!player) return;
+
+  if (player.carrying) {
+    const held = room.players.get(player.carrying);
+    if (held) held.carriedBy = null;
+    room.carryUntil = 0;
+  }
+  if (player.carriedBy) {
+    const carrier = room.players.get(player.carriedBy);
+    if (carrier) carrier.carrying = null;
+    room.carryUntil = 0;
+  }
 
   room.players.delete(player.id);
   ws.roomCode = undefined;
@@ -589,6 +668,9 @@ wss.on('connection', (ws) => {
       case 'pick':
         if (room && player) handlePick(room, player, msg);
         break;
+      case 'grab':
+        if (room && player) handleGrab(room, player);
+        break;
       case 'leave':
         handleDetach(ws);
         ws.close();
@@ -628,6 +710,12 @@ const ticker = setInterval(() => {
     }
 
     if (room.phase !== 'playing') continue;
+
+    if (room.carryUntil && now >= room.carryUntil) {
+      const carrier = [...room.players.values()].find((player) => player.carrying);
+      if (carrier) releaseCarried(room, carrier, 'timeout');
+      else room.carryUntil = 0;
+    }
 
     const respawned = [];
     for (const [id, takenAt] of room.coinState) {

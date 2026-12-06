@@ -3,6 +3,7 @@
 A two-player, browser-based coin battle inspired by the Coin Battle mode from
 *Super Mario Bros.*-style games. One long scrolling course, two minutes, two
 people in different locations collecting coins against each other in real time.
+You can also grab your rival, carry them, and throw them across the course.
 
 No accounts, no downloads for players. Host a room, share a four-letter code (or
 the invite link), ready up, and play.
@@ -65,7 +66,8 @@ any live rooms.
 3. They open the link; the room code is filled in and a banner confirms the
    invitation. They add a name and click **Join battle**.
 4. Both players click **I'm ready**; the host clicks **Start battle**.
-5. Most coins when the clock hits zero wins. Ready up again for a rematch.
+5. Most coins when the clock hits zero wins. Get close and grab your rival to
+   throw them off their route. Ready up again for a rematch.
 
 **Practice solo** drops you into the same course on your own, useful for testing
 the controls and seeing the level.
@@ -76,20 +78,24 @@ the controls and seeing the level.
 | --- | --- |
 | Move | `A` / `D` or `←` / `→` |
 | Jump | `Space`, `W`, or `↑` (hold for a higher jump) |
-| Gamepad | Left stick or D-pad to move; either primary face button to jump |
-| Touch | On-screen D-pad to move; Jump button (hold for a higher jump) |
+| Grab / throw | `E` or `F` |
+| Gamepad | Left stick or D-pad to move; primary face button to jump; west face button to grab / throw |
+| Touch | On-screen D-pad to move; Jump button; Grab button |
 
-On phones and tablets, the D-pad and Jump button appear over the game during a
-match. Keyboard, a USB/Bluetooth gamepad and touch input all work at the same
-time, so a controller remains usable if one is connected.
+On phones and tablets, the D-pad, Jump and Grab buttons appear over the game
+during a match. Keyboard, a USB/Bluetooth gamepad and touch input all work at
+the same time, so a controller remains usable if one is connected. The Sound
+button in the top bar mutes both effects and music, and remembers the choice.
 
 ### Gamepads
 
 Connect a controller, then press a button or move a stick so the browser
 exposes it. The top bar shows a controller pill when a pad is detected. The game
-uses the standard mapping: left stick or D-pad to move, and either primary face
-button to jump. Switch Pro Controllers put B on the bottom and A on the right
-(the reverse of Xbox labels), so both are accepted without remapping. Menus
+uses the standard mapping: left stick or D-pad to move, either primary face
+button to jump, and the west face button (X on an Xbox pad, square on a
+PlayStation pad) to grab or throw. Switch Pro Controllers put B on the bottom
+and A on the right (the reverse of Xbox labels), so both jump buttons are
+accepted without remapping. Menus
 stay keyboard/mouse, and detection depends on the OS/driver handing the pad to
 the browser.
 
@@ -119,6 +125,10 @@ your runner as the course scrolls.
   are the riskiest pickups — hop onto a block, then jump for the high coins.
 - **Grumps** patrol the walkways and platforms. Land on one to squash it for a few
   seconds; touch one and you are stunned and knocked back.
+- **Grab and throw** is the direct counter to a rival's route. Get within arm's
+  reach and press Grab to hoist them overhead; press it again to throw in the
+  direction you are facing. A carrier is slowed while holding a rival, and a
+  carried rival is released automatically after five seconds.
 
 ## How it works
 
@@ -130,16 +140,17 @@ public/style.css     All styling
 public/js/main.js    Screen flow, room lifecycle, HUD/results rendering
 public/js/game.js    Fixed-step platformer simulation and network events
 public/js/render.js  Canvas art for the course, runners, coins and effects
-public/js/input.js   Keyboard and gamepad input
+public/js/input.js   Keyboard, gamepad and touch input
+public/js/audio.js   Synthesized WebAudio effects and match music
 public/js/net.js     Tiny WebSocket client
 ```
 
 - **Movement is local.** Each browser simulates its own runner at a fixed 60 Hz,
   so controls respond immediately regardless of distance.
-- **The server is the referee.** Coins, coin-block cooldowns, scores and the match
-  clock live in the room on the server. A pickup is predicted locally for
-  responsiveness, then confirmed or denied by the server. The score can only come
-  from the server.
+- **The server is the referee.** Coins, coin-block cooldowns, scores, grab/throw
+  state and the match clock live in the room on the server. A pickup is predicted
+  locally for responsiveness, then confirmed or denied by the server. The score
+  can only come from the server.
 - **Positions** are sent at 25 Hz; the opponent is interpolated and drawn with
   their name tag.
 - **Rooms** are in memory: two players, a four-letter code, deleted when everyone
@@ -152,7 +163,7 @@ public/js/net.js     Tiny WebSocket client
   return to the menu.
 - If a player leaves mid-match, the other player gets the results screen with the
   score at that moment.
-- Touch controls cover movement and jump and appear on mobile/coarse-pointer
+- Touch controls cover movement, jump and grab and appear on mobile/coarse-pointer
   devices. Gamepad support depends on the browser and OS exposing the controller.
 - The server is a plain Node process; it needs a host that can run `npm start`
   or the included Compose stack and keep a WebSocket open (Render, Fly.io,
@@ -168,7 +179,7 @@ public/js/net.js     Tiny WebSocket client
   so stomps look identical on both screens.
 - Reconnect-within-30-seconds for dropped players.
 - More course themes, moving platforms and alternate level routes.
-- Sound effects and a music loop.
+- More music tracks and per-level soundscapes.
 
 ---
 

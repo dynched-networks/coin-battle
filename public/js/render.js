@@ -3,7 +3,16 @@
  * image assets and stays sharp at any canvas size.
  */
 
-import { TILE, COLS, ROWS, WIDTH, HEIGHT, VIEW_WIDTH, POWER_TYPES } from '../shared/level.js';
+import {
+  TILE,
+  COLS,
+  ROWS,
+  WIDTH,
+  HEIGHT,
+  VIEW_WIDTH,
+  POWER_TYPES,
+  GRAB_RADIUS,
+} from '../shared/level.js';
 
 const TAU = Math.PI * 2;
 
@@ -743,6 +752,37 @@ export class Renderer {
       const isLocal = player.id === game.youId;
       drawNameTag(ctx, player, player.name || 'Player', isLocal ? '#ffd24d' : player.color || '#9fb4d2');
     }
+    this.drawGrabPrompt(ctx, game);
+  }
+
+  drawGrabPrompt(ctx, game) {
+    if (game.mode !== 'playing') return;
+    const local = game.localPlayer();
+    if (!local || local.heldBy || local.carryingId) return;
+    const rival = [...game.players.values()].find((player) => player.id !== local.id);
+    if (!rival || rival.heldBy || rival.carryingId) return;
+
+    const dx = local.x + local.w / 2 - (rival.x + rival.w / 2);
+    const dy = local.y + local.h / 2 - (rival.y + rival.h / 2);
+    if (Math.hypot(dx, dy) > GRAB_RADIUS) return;
+
+    const label = 'E · GRAB';
+    const cx = rival.x + rival.w / 2;
+    const y = rival.y - 49;
+    ctx.save();
+    ctx.font = '800 9px "Trebuchet MS", sans-serif';
+    const width = ctx.measureText(label).width + 16;
+    roundedPath(ctx, cx - width / 2, y, width, 17, 8);
+    ctx.fillStyle = 'rgba(5, 13, 24, 0.88)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 207, 77, 0.75)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = '#ffd75e';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, cx, y + 9);
+    ctx.restore();
   }
 
   drawParticles(ctx, game) {
