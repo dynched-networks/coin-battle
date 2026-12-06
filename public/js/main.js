@@ -2,7 +2,13 @@
  * App shell: home screen, room lifecycle, HUD, results and connection handling.
  */
 
-import { DEFAULT_LEVEL_ID, LEVELS, MATCH_SECONDS, buildLevel } from '../shared/level.js';
+import {
+  DEFAULT_LEVEL_ID,
+  LEVELS,
+  MATCH_SECONDS,
+  buildLevel,
+  normalizeMatchSettings,
+} from '../shared/level.js';
 import { APP_VERSION } from '../shared/version.js';
 import { AudioEngine } from './audio.js';
 import { Game } from './game.js';
@@ -31,6 +37,8 @@ const elements = {
   padStatus: $('pad-status'),
   padStatusText: $('pad-status-text'),
   levelInputs: [...document.querySelectorAll('input[name="level"]')],
+  goal: $('goal-input'),
+  matchMinutes: $('time-input'),
 
   roomCode: $('room-code'),
   roomLevelName: $('room-level-name'),
@@ -97,6 +105,8 @@ const state = {
   players: [],
   phase: 'lobby',
   levelId: DEFAULT_LEVEL_ID,
+  goalScore: LEVELS[DEFAULT_LEVEL_ID].goalScore,
+  matchSeconds: MATCH_SECONDS,
   busy: false,
   leaving: false,
   resultsOpen: false,
@@ -127,6 +137,7 @@ const hudCache = {
 };
 
 let powerHudKey = '';
+let goalTouched = false;
 let toastTimer = 0;
 let closeTimer = 0;
 let copyResetTimer = 0;
@@ -186,8 +197,27 @@ function updateRoomLevel() {
   const meta = LEVELS[state.levelId] || LEVELS[DEFAULT_LEVEL_ID];
   if (elements.roomLevelName) elements.roomLevelName.textContent = meta.name;
   if (elements.roomLevelNote) {
-    elements.roomLevelNote.textContent = `${meta.short} · first to ${meta.goalScore}`;
+    const goal = state.goalScore || meta.goalScore;
+    const timer = formatClock(state.matchSeconds || MATCH_SECONDS);
+    elements.roomLevelNote.textContent = `${meta.short} · First to ${goal} · ${timer} timer`;
   }
+}
+
+function readMatchSettings() {
+  const minutes = Math.round(Number(elements.matchMinutes.value) || MATCH_SECONDS / 60);
+  const rules = normalizeMatchSettings(
+    { goalScore: elements.goal.value, matchSeconds: minutes * 60 },
+    selectedLevelId()
+  );
+  elements.matchMinutes.value = String(rules.matchSeconds / 60);
+  elements.goal.value = String(rules.goalScore);
+  return rules;
+}
+
+function applyRoomRules(source) {
+  const rules = normalizeMatchSettings(source, state.levelId);
+  state.goalScore = rules.goalScore;
+  state.matchSeconds = rules.matchSeconds;
 }
 
 function ensureGame(levelId = state.levelId) {
@@ -323,12 +353,20 @@ async function enterRoom(mode, { solo = false } = {}) {
 
   const net = new Net(handlers);
   try {
-    const joined = await net.connect({ mode, code, name, level: selectedLevelId() });
+    const settings = mode === 'create' ? readMatchSettings() : {};
+    const joined = await net.connect({
+      mode,
+      code,
+      name,
+      level: selectedLevelId(),
+      ...settings,
+    });
     state.net = net;
     state.youId = joined.youId;
     state.hostId = joined.hostId;
     state.code = joined.code;
     state.levelId = joined.levelId || DEFAULT_LEVEL_ID;
+    applyRoomRules(joined);
     state.players = joined.players;
     state.phase = joined.phase;
     state.leaving = false;
@@ -377,8 +415,9 @@ const handlers = {
     if (msg.levelId && msg.levelId !== state.levelId) {
       state.levelId = msg.levelId;
       ensureGame(state.levelId);
-      updateRoomLevel();
     }
+    applyRoomRules(msg);
+    updateRoomLevel();
     if (state.game) state.game.setPlayers(msg.players, state.youId);
 
     if (msg.phase === 'lobby' && !wasLobby) {
@@ -396,8 +435,9 @@ const handlers = {
     if (msg.levelId && msg.levelId !== state.levelId) {
       state.levelId = msg.levelId;
       ensureGame(state.levelId);
-      updateRoomLevel();
     }
+    applyRoomRules(msg);
+    updateRoomLevel();
     closeResults();
     showMatch();
     hudCache.countdown = -1;
@@ -644,7 +684,8 @@ function renderHud(hud) {
     hudCache.low = low;
     elements.hudClock?.classList.toggle('low', low);
   }
-  elements.clockFill.style.width = `${Math.max(0, Math.min(1, hud.timeLeft / MATCH_SECONDS)) * 100}%`;
+  const matchMs = Math.max(1, state.matchSeconds || MATCH_SECONDS) * 1000;
+  elements.clockFill.style.width = `${Math.max(0, Math.min(1, hud.timeLeft / matchMs)) * 100}%`;
   const goal = Number(hud.goalScore) || 0;
   if (goal && hudCache.goal !== goal) {
     hudCache.goal = goal;
@@ -1056,6 +1097,7 @@ for (const label of document.querySelectorAll('[data-app-version]')) {
   label.textContent = `v${APP_VERSION}`;
 }
 updateSoundButton();
+elements.matchMinutes.value = String(Math.round(MATCH_SECONDS / 60));
 
 try {
   const savedName = localStorage.getItem(NAME_KEY);
@@ -1065,10 +1107,15 @@ try {
 } catch {
   // ignore
 }
+elements.goal.value = String(LEVELS[selectedLevelId()].goalScore);
+elements.goal.addEventListener('input', () => {
+  goalTouched = true;
+});
 
 for (const input of elements.levelInputs) {
   input.addEventListener('change', () => {
     if (!input.checked) return;
+    if (!goalTouched) elements.goal.value = String(LEVELS[input.value].goalScore);
     try {
       localStorage.setItem(LEVEL_KEY, input.value);
     } catch {

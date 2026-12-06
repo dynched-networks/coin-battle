@@ -643,6 +643,21 @@ input:focus {
   line-height: 1.25;
 }
 
+.match-rules {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 2px 0 0;
+}
+
+.match-rules .field {
+  margin-bottom: 0;
+}
+
+.match-rules input {
+  height: 44px;
+}
+
 .divider {
   display: flex;
   align-items: center;

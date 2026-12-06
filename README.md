@@ -62,17 +62,19 @@ any live rooms.
 
 ## Play with a friend
 
-1. One player enters a name, picks **Golden Gulch** or **Thrilling Spine**, and
-   clicks **Host a battle**.
-2. The VS lobby shows the selected course, both player slots and a copyable
-   invite link. Copy it (or use **Share** where the browser supports it) and send
-   it to the other player. The invitee rides whatever course the host picked.
+1. One player enters a name, picks **Golden Gulch** or **Thrilling Spine**, sets
+   the coin goal and match timer, and clicks **Host a battle**.
+2. The VS lobby shows the selected course and rules, both player slots and a
+   copyable invite link. Copy it (or use **Share** where the browser supports it)
+   and send it to the other player. The invitee rides whatever course and rules
+   the host picked.
 3. They open the link; the room code is filled in and a banner confirms the
    invitation. They add a name and click **Join battle**.
 4. Both players click **I'm ready**; the host clicks **Start battle**.
-5. First player to the course goal — 60 coins on Golden Gulch or 100 on
-   Thrilling Spine — wins. The two-minute clock is only the fallback. Get close
-   and grab your rival to throw them off their route. Ready up again for a rematch.
+5. First player to the host's coin goal wins — the defaults are 60 coins on
+   Golden Gulch and 100 on Thrilling Spine. If nobody reaches it, the biggest
+   pile when the clock runs out wins. Get close and grab your rival to throw them
+   off their route. Ready up again for a rematch.
 
 **Practice solo** drops you into the course you picked on your own, useful for
 testing the controls and seeing each level.
@@ -138,7 +140,7 @@ your runner as the course scrolls.
   reach and press Grab to hoist them overhead; press it again to throw in the
   direction you are facing. A carrier is slowed while holding a rival, and a
   carried rival is released automatically after five seconds.
-- **Goal:** first to 60 coins.
+- **Default goal:** first to 60 coins.
 
 ### Thrilling Spine
 
@@ -160,7 +162,7 @@ wavy rail that climbs and drops through the cavern.
   same five-second carry timeout applies.
 - **No blocks, grumps, springs or power-ups** on this course — the ride, the
   flyers and the throws are the whole fight.
-- **Goal:** first to 100 coins.
+- **Default goal:** first to 100 coins.
 
 ## How it works
 
@@ -191,7 +193,7 @@ public/js/net.js     Tiny WebSocket client
 ## Known limits (on purpose, for this first build)
 
 - Two players only, two levels, no accounts or persistent stats.
-- The two-minute clock remains as a fallback if neither player reaches the goal.
+- The host's clock remains as a fallback if neither player reaches the coin goal.
 - No reconnection: if the connection drops mid-match, the round ends and you
   return to the menu.
 - If a player leaves mid-match, the other player gets the results screen with the

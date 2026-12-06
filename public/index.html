@@ -6,7 +6,7 @@
     <title>Clanker Coin — two-player coin battle</title>
     <meta
       name="description"
-      content="A two-player coin battle platformer in the browser. Host a room, pick a course, share the code, and race a friend for the biggest pile of gold."
+      content="A two-player coin battle platformer in the browser. Host a room, pick a course and match rules, share the code, and race a friend for the biggest pile of gold."
     />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/style.css" />
@@ -42,17 +42,17 @@
         <section id="view-home" class="view">
           <div class="hero">
             <div class="hero-copy">
-              <p class="eyebrow"><span class="spark"></span> Two players · two courses · two minutes</p>
+              <p class="eyebrow"><span class="spark"></span> Two players · two courses · your rules</p>
               <h1>Grab the gold.<br /><em>Beat your rival.</em></h1>
                               <p class="lede">
-                A browser coin battle for two people, anywhere. Host a room, pick a course, and race
-                across Golden Gulch or the wavy Thrilling Spine to hit the coin goal first.
+                A browser coin battle for two people, anywhere. Host a room, pick a course, set the
+                coin goal and timer, then race across Golden Gulch or the wavy Thrilling Spine.
               </p>
 
               <ol class="facts">
                 <li><span class="fact-num">1</span><div><strong>Host a battle</strong><p>You get a 4-letter code and an invite link.</p></div></li>
                 <li><span class="fact-num">2</span><div><strong>Ready up</strong><p>Both players hit ready, the host starts the round.</p></div></li>
-                <li><span class="fact-num">3</span><div><strong>Hit the goal</strong><p>First to the course target wins. Coins respawn; flyers and rides change the route.</p></div></li>
+                <li><span class="fact-num">3</span><div><strong>Hit the goal</strong><p>First to the coin target wins; if time runs out, the biggest pile does.</p></div></li>
               </ol>
 
               <div class="control-strip" aria-label="Controls">
@@ -88,7 +88,7 @@
                       <span class="level-choice-icon" aria-hidden="true">1</span>
                       <span class="level-choice-copy">
                         <strong>Golden Gulch</strong>
-                        <small>Mirrored meadow · first to 60</small>
+                        <small>Mirrored meadow · 60-coin default</small>
                       </span>
                     </label>
                     <label class="level-choice">
@@ -96,11 +96,21 @@
                       <span class="level-choice-icon mine" aria-hidden="true">2</span>
                       <span class="level-choice-copy">
                         <strong>Thrilling Spine</strong>
-                        <small>Long wavy coaster · first to 100</small>
+                        <small>Long wavy coaster · 100-coin default</small>
                       </span>
                     </label>
                   </div>
                 </fieldset>
+                <div class="match-rules">
+                  <label class="field" for="goal-input">
+                    <span>Coin goal</span>
+                    <input id="goal-input" type="number" min="10" max="200" step="1" value="60" inputmode="numeric" />
+                  </label>
+                  <label class="field" for="time-input">
+                    <span>Timer (min)</span>
+                    <input id="time-input" type="number" min="1" max="10" step="1" value="2" inputmode="numeric" />
+                  </label>
+                </div>
                 <button class="btn primary big" id="btn-create" type="button">Host a battle</button>
                 <p class="micro">No account, no download. Just a room code.</p>
                 <div class="divider"><span>or</span></div>
@@ -170,7 +180,7 @@
                   <strong id="room-code">----</strong>
                 </div>
                 <p class="room-level"><span>Course</span> <strong id="room-level-name">Golden Gulch</strong></p>
-                <p class="room-level-note" id="room-level-note">Mirrored meadow run</p>
+                <p class="room-level-note" id="room-level-note">Mirrored meadow · First to 60 · 2:00 timer</p>
               </div>
               <button class="link-btn subtle" id="btn-leave" type="button">Leave room</button>
             </div>
@@ -196,7 +206,7 @@
           </div>
 
           <div class="match-bar hidden" id="match-bar">
-            <p><span class="keyboard-hint"><span class="key">A</span><span class="key">D</span> move <span class="key wide">space</span> jump <span class="key">E</span> grab / throw</span><span class="touch-hint">Touch controls below</span><span class="dot-sep">·</span> First to the goal wins.</p>
+            <p><span class="keyboard-hint"><span class="key">A</span><span class="key">D</span> move <span class="key wide">space</span> jump <span class="key">E</span> grab / throw</span><span class="touch-hint">Touch controls below</span><span class="dot-sep">·</span> First to the goal wins, or lead when time runs out.</p>
             <button class="link-btn subtle" id="btn-leave-match" type="button">Leave battle</button>
           </div>
 
@@ -245,7 +255,7 @@
         <div class="help-grid">
           <section>
             <h3>The battle</h3>
-            <p>Two players, one course at a time. The first player to reach the course goal wins. The clock is the fallback if nobody reaches it in two minutes. The host picks the course before the room opens.</p>
+            <p>Two players, one course at a time. The host picks the course, coin goal and match timer before the room opens. First to the coin goal wins; if the clock runs out, the biggest pile wins.</p>
             <p>Coins respawn around the course every few seconds. In Golden Gulch, gold <span class="inline-block">?</span> blocks pay out <strong>+3</strong> to each player on an 8-second cooldown, so they are worth circling back for. Six of them also hide a power-up.</p>
             <p>Falling or getting hit by a flyer knocks you out for <strong>1.5 seconds</strong> before you respawn. A fall returns you to safe ground, or to the moving cart on Thrilling Spine.</p>
             <p>Bump a power-up block to pop the item out, then jump into it. <strong>Sprint</strong> is a speed burst, <strong>Shield</strong> absorbs one grump hit, and <strong>Double Jump</strong> adds an air jump. Power-ups return to their blocks 18 seconds after pickup; spring pads are always ready.</p>

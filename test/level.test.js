@@ -15,6 +15,7 @@ import {
   RESPAWN_DELAY_MS,
   coasterDeckY,
   normalizeLevelId,
+  normalizeMatchSettings,
   isSolidAt,
 } from '../shared/level.js';
 
@@ -109,6 +110,33 @@ test('registers two selectable courses and normalizes unknown choices', () => {
   assert.equal(normalizeLevelId('thrilling-spine'), 'thrilling-spine');
   assert.equal(normalizeLevelId('not-a-course'), DEFAULT_LEVEL_ID);
   assert.equal(normalizeLevelId(undefined), DEFAULT_LEVEL_ID);
+});
+
+test('normalizes configurable coin goals and match timers', () => {
+  assert.deepEqual(normalizeMatchSettings({}, 'golden-gulch'), {
+    goalScore: 60,
+    matchSeconds: 120,
+  });
+  assert.deepEqual(normalizeMatchSettings({ goalScore: '85', matchSeconds: '240' }, 'thrilling-spine'), {
+    goalScore: 85,
+    matchSeconds: 240,
+  });
+  assert.deepEqual(normalizeMatchSettings({ goalScore: 1, matchSeconds: 1 }, 'golden-gulch'), {
+    goalScore: 10,
+    matchSeconds: 30,
+  });
+  assert.deepEqual(normalizeMatchSettings({ goalScore: 999, matchSeconds: 9999 }, 'thrilling-spine'), {
+    goalScore: 200,
+    matchSeconds: 600,
+  });
+  assert.deepEqual(
+    normalizeMatchSettings({ goalScore: 'nope', matchSeconds: 'nope' }, 'thrilling-spine'),
+    { goalScore: 100, matchSeconds: 120 }
+  );
+  assert.deepEqual(normalizeMatchSettings({ goalScore: '', matchSeconds: '' }, 'golden-gulch'), {
+    goalScore: 60,
+    matchSeconds: 120,
+  });
 });
 
 test('builds the longer Thrilling Spine as a rideable, wavy coaster', () => {

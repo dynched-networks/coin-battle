@@ -155,10 +155,14 @@ test('server rules enforce grabs, power-up blocks and the carry timeout', { time
     const guest = await connectClient(`ws://127.0.0.1:${server.port}/ws`);
     clients.push(guest);
 
-    host.send({ t: 'join', mode: 'create', name: 'Host' });
+    host.send({ t: 'join', mode: 'create', name: 'Host', goalScore: 75, matchSeconds: 90 });
     const hostJoined = await host.waitFor('joined');
+    assert.equal(hostJoined.goalScore, 75);
+    assert.equal(hostJoined.matchSeconds, 90);
     guest.send({ t: 'join', mode: 'join', code: hostJoined.code, name: 'Rival' });
     const guestJoined = await guest.waitFor('joined');
+    assert.equal(guestJoined.goalScore, 75);
+    assert.equal(guestJoined.matchSeconds, 90);
 
     host.send({ t: 'ready', ready: true });
     guest.send({ t: 'ready', ready: true });
@@ -167,7 +171,10 @@ test('server rules enforce grabs, power-up blocks and the carry timeout', { time
       (message) => message.players.length === 2 && message.players.every((player) => player.ready)
     );
     host.send({ t: 'start' });
-    await host.waitFor('begin');
+    const begin = await host.waitFor('begin');
+    assert.equal(begin.goalScore, 75);
+    assert.equal(begin.matchSeconds, 90);
+    assert.equal(begin.endsAt - begin.startAt, 90_000);
     await host.waitFor('phase', (message) => message.phase === 'playing', 6000);
 
     const placePlayers = async (guestX) => {

@@ -25,7 +25,6 @@ import {
   COUNTDOWN_MS,
   GRAB_RADIUS,
   MAX_PLAYERS,
-  MATCH_SECONDS,
   PLAYER,
   POWER_RESPAWN_MS,
   POWER_TYPES,
@@ -34,6 +33,7 @@ import {
   HEIGHT,
   buildLevel,
   normalizeLevelId,
+  normalizeMatchSettings,
 } from './shared/level.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -208,6 +208,8 @@ function roomMessage(room) {
     hostId: room.hostId,
     phase: room.phase,
     levelId: room.levelId,
+    goalScore: room.goalScore,
+    matchSeconds: room.matchSeconds,
     players: playerList(room),
   };
 }
@@ -224,7 +226,7 @@ function startMatch(room) {
   resetWorld(room);
   room.phase = 'countdown';
   room.startAt = now + COUNTDOWN_MS;
-  room.endsAt = room.startAt + MATCH_SECONDS * 1000;
+  room.endsAt = room.startAt + room.matchSeconds * 1000;
   room.lastTick = 0;
   for (const player of room.players.values()) {
     player.score = 0;
@@ -243,7 +245,8 @@ function startMatch(room) {
     serverNow: now,
     players: playerList(room),
     levelId: room.levelId,
-    goalScore: room.level.goalScore,
+    goalScore: room.goalScore,
+    matchSeconds: room.matchSeconds,
     coins: room.level.coins.map((c) => c.id),
   });
 }
@@ -291,6 +294,7 @@ function handleJoin(ws, msg) {
   let room;
   if (msg.mode === 'create') {
     const levelId = normalizeLevelId(msg.level);
+    const rules = normalizeMatchSettings(msg, levelId);
     room = {
       code: makeCode(),
       players: new Map(),
@@ -300,6 +304,8 @@ function handleJoin(ws, msg) {
       endsAt: 0,
       lastTick: 0,
       levelId,
+      goalScore: rules.goalScore,
+      matchSeconds: rules.matchSeconds,
       level: buildLevel(levelId),
       coinState: new Map(),
       powerState: new Map(),
@@ -365,6 +371,8 @@ function handleJoin(ws, msg) {
     hostId: room.hostId,
     phase: room.phase,
     levelId: room.levelId,
+    goalScore: room.goalScore,
+    matchSeconds: room.matchSeconds,
     players: playerList(room),
     serverNow: Date.now(),
   });
@@ -446,7 +454,7 @@ function clampNumber(value, min, max, fallback) {
 }
 
 function goalReached(room) {
-  const goal = room.level.goalScore || 0;
+  const goal = room.goalScore || 0;
   return goal > 0 && [...room.players.values()].some((player) => player.score >= goal);
 }
 

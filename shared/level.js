@@ -15,6 +15,10 @@ export const HEIGHT = ROWS * TILE; // 512
 export const VIEW_HEIGHT = HEIGHT;
 
 export const MATCH_SECONDS = 120;
+export const MIN_GOAL_SCORE = 10;
+export const MAX_GOAL_SCORE = 200;
+export const MIN_MATCH_SECONDS = 30;
+export const MAX_MATCH_SECONDS = 600;
 export const COUNTDOWN_MS = 3200;
 export const RESPAWN_DELAY_MS = 1500;
 export const COIN_RESPAWN_MS = 7000;
@@ -74,6 +78,28 @@ export const LEVEL_LIST = Object.values(LEVELS);
 
 export function normalizeLevelId(value) {
   return typeof value === 'string' && LEVELS[value] ? value : DEFAULT_LEVEL_ID;
+}
+
+function clampWhole(value, fallback, min, max) {
+  if (value === null || value === undefined) return fallback;
+  if (typeof value === 'string' && value.trim() === '') return fallback;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+
+/** Resolve host-picked rules to safe values, falling back to the course defaults. */
+export function normalizeMatchSettings(settings = {}, levelId = DEFAULT_LEVEL_ID) {
+  const meta = LEVELS[normalizeLevelId(levelId)];
+  return {
+    goalScore: clampWhole(settings.goalScore, meta.goalScore, MIN_GOAL_SCORE, MAX_GOAL_SCORE),
+    matchSeconds: clampWhole(
+      settings.matchSeconds,
+      MATCH_SECONDS,
+      MIN_MATCH_SECONDS,
+      MAX_MATCH_SECONDS
+    ),
+  };
 }
 
 /** Deck height of the mine coaster at a given world x. */
