@@ -70,7 +70,8 @@ the controls and seeing the level.
 | Gamepad | Left stick or D-pad to move; either primary face button to jump |
 
 Keyboard and a USB/Bluetooth gamepad both work at the same time. A phone or
-tablet can join a room but cannot play yet.
+tablet can join a room, but without touch controls it needs a supported
+controller to play.
 
 ### Gamepads
 
@@ -107,7 +108,7 @@ public/style.css     All styling
 public/js/main.js    Screen flow, room lifecycle, HUD/results rendering
 public/js/game.js    Fixed-step platformer simulation and network events
 public/js/render.js  Canvas art for the arena, runners, coins and effects
-public/js/input.js   Keyboard handling
+public/js/input.js   Keyboard and gamepad input
 public/js/net.js     Tiny WebSocket client
 ```
 
@@ -129,7 +130,8 @@ public/js/net.js     Tiny WebSocket client
   return to the menu.
 - If a player leaves mid-match, the other player gets the results screen with the
   score at that moment.
-- No mobile touch controls and no gamepad support.
+- No mobile touch controls; gamepad support depends on the browser and OS
+  exposing the controller.
 - The server is a plain Node process; it needs a host that can run `npm start`
   and keep a WebSocket open (Render, Fly.io, Railway, a VPS, or a tunnel).
 - Friendly-game trust model: the server checks every claim against the last

@@ -103,13 +103,12 @@ export class Input {
     window.addEventListener('gamepadconnected', this.onGamepadConnected);
     window.addEventListener('gamepaddisconnected', this.onGamepadDisconnected);
 
-    this.frame = 0;
     if (typeof requestAnimationFrame === 'function') {
       this.tick = () => {
         this.poll();
-        this.frame = requestAnimationFrame(this.tick);
+        requestAnimationFrame(this.tick);
       };
-      this.frame = requestAnimationFrame(this.tick);
+      requestAnimationFrame(this.tick);
     }
   }
 
@@ -126,11 +125,7 @@ export class Input {
       this.padJumpDown = readGamepad(this.pad).jump;
       this.jumpPressed = false;
     } else {
-      this.padLeft = false;
-      this.padRight = false;
-      this.padJumpHeld = false;
-      this.jumpPressed = false;
-      this.refresh();
+      this.clear();
     }
   }
 
@@ -188,11 +183,7 @@ export class Input {
     }
     this.pad = pad;
     this.padKey = key;
-    // A pad arriving with a button already held should not fire immediately.
-    this.padJumpDown = readGamepad(pad).jump;
-    this.onGamepadChange?.(
-      pad ? { id: pad.id, mapping: pad.mapping, nintendo: isNintendoPad(pad) } : null
-    );
+    this.onGamepadChange?.(pad ? { id: pad.id, nintendo: isNintendoPad(pad) } : null);
   }
 
   /** True once per physical jump press. */
@@ -213,14 +204,5 @@ export class Input {
     // A held button should not count as a fresh press on the next frame.
     this.padJumpDown = readGamepad(this.pad).jump;
     this.refresh();
-  }
-
-  destroy() {
-    if (this.frame) cancelAnimationFrame(this.frame);
-    window.removeEventListener('keydown', this.onKeyDown);
-    window.removeEventListener('keyup', this.onKeyUp);
-    window.removeEventListener('blur', this.onBlur);
-    window.removeEventListener('gamepadconnected', this.onGamepadConnected);
-    window.removeEventListener('gamepaddisconnected', this.onGamepadDisconnected);
   }
 }

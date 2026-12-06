@@ -8,7 +8,6 @@
  */
 
 import { MATCH_SECONDS, PLAYER, SPAWNS, TILE, WIDTH, isSolidAt } from '../shared/level.js';
-import { Input } from './input.js';
 import { Renderer } from './render.js';
 
 const FIXED_STEP = 1 / 60;
@@ -40,11 +39,11 @@ function approach(value, target, delta) {
 }
 
 export class Game {
-  constructor(canvas, level, callbacks = {}, input = null) {
+  constructor(canvas, level, callbacks = {}, input) {
     this.level = level;
     this.callbacks = callbacks;
     this.renderer = new Renderer(canvas, level);
-    this.input = input || new Input();
+    this.input = input;
     this.input.enabled = false;
 
     this.players = new Map();
@@ -106,8 +105,6 @@ export class Game {
     if (value) {
       this.lastFrame = performance.now();
       this.acc = 0;
-    } else {
-      this.input.clear();
     }
   }
 
