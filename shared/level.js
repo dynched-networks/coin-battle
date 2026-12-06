@@ -53,6 +53,19 @@ export const POWER_TYPES = {
   },
 };
 
+const TAU = Math.PI * 2;
+
+/** Small deterministic RNG so both sides generate the exact same course. */
+function makeRng(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
+const between = (rng, min, max) => min + rng() * (max - min);
+
 export const DEFAULT_LEVEL_ID = 'golden-gulch';
 export const LEVELS = {
   'golden-gulch': {
@@ -104,19 +117,36 @@ export function normalizeMatchSettings(settings = {}, levelId = DEFAULT_LEVEL_ID
 
 /** Deck height of the mine coaster at a given world x. */
 export function coasterDeckY(coaster, x) {
+  if (coaster.waves?.length) {
+    let y = coaster.baseY;
+    for (const wave of coaster.waves) {
+      y += wave.amplitude * Math.sin(((x - coaster.minX) / wave.wavelength) * TAU + wave.phase);
+    }
+    return y;
+  }
   const wavelength = coaster.wavelength || 1800;
   return (
     coaster.baseY +
-    Math.sin(((x - coaster.minX) / wavelength) * Math.PI * 2) * coaster.amplitude
+    Math.sin(((x - coaster.minX) / wavelength) * TAU) * coaster.amplitude
   );
 }
 
 /** Pitch of the rail at a given world x. */
 export function coasterAngle(coaster, x) {
+  let slope = 0;
+  if (coaster.waves?.length) {
+    for (const wave of coaster.waves) {
+      slope +=
+        wave.amplitude *
+        (TAU / wave.wavelength) *
+        Math.cos(((x - coaster.minX) / wave.wavelength) * TAU + wave.phase);
+    }
+    return Math.atan(slope);
+  }
   const wavelength = coaster.wavelength || 1800;
-  const slope =
-    coaster.amplitude * ((Math.PI * 2) / wavelength) *
-    Math.cos(((x - coaster.minX) / wavelength) * Math.PI * 2);
+  slope =
+    coaster.amplitude * (TAU / wavelength) *
+    Math.cos(((x - coaster.minX) / wavelength) * TAU);
   return Math.atan(slope);
 }
 
@@ -447,8 +477,11 @@ function buildThrillingSpine() {
     maxX: width - 260 - 416,
     speed: 430,
     baseY: 10 * TILE,
-    amplitude: 40,
-    wavelength: 2400,
+    waves: [
+      { amplitude: 24, wavelength: 2100, phase: 0.45 },
+      { amplitude: 14, wavelength: 3400, phase: 2.2 },
+      { amplitude: 8, wavelength: 5300, phase: 4.1 },
+    ],
   };
   coaster.y = coasterDeckY(coaster, coaster.x + coaster.w / 2);
   const spawns = [
@@ -469,35 +502,84 @@ function buildThrillingSpine() {
       y,
     });
   };
-  for (let base = coaster.minX + 180; base <= coaster.maxX + coaster.w - 180; base += 190) {
-    const deck = coasterDeckY(coaster, base + 68);
-    for (let i = 0; i < 5; i++) {
-      addCoin(
-        base + i * 34,
-        deck - 58 - Math.sin(((i + 1) / 6) * Math.PI) * 66
-      );
+
+  // Irregular clusters replace the old metronomic five-coin arcs. Some sit
+  // low over the deck, some arc high, and the gaps jump around.
+  const coinRng = makeRng(0xc01f5eed);
+  for (let cursor = coaster.minX + 160; cursor < coaster.maxX + coaster.w - 160; ) {
+    const count = 4 + Math.floor(coinRng() * 6);
+    const spacing = between(coinRng, 26, 46);
+    const clusterSpan = (count - 1) * spacing;
+    if (cursor + clusterSpan > coaster.maxX + coaster.w - 160) break;
+    const style = coinRng();
+    const baseLift = between(coinRng, 52, 92);
+    const arc = between(coinRng, 26, 58);
+    for (let i = 0; i < count; i++) {
+      const x = cursor + i * spacing;
+      const deck = coasterDeckY(coaster, x);
+      let lift;
+      if (style < 0.55) {
+        lift = baseLift + Math.sin((i / Math.max(1, count - 1)) * Math.PI) * arc;
+      } else if (style < 0.8) {
+        lift = baseLift + between(coinRng, -16, 20);
+      } else {
+        lift = baseLift + (i % 2 === 0 ? between(coinRng, 8, 22) : between(coinRng, 48, 86));
+      }
+      lift += between(coinRng, -9, 9);
+      if (coinRng() < 0.09) lift += 24;
+      addCoin(x, deck - Math.max(46, Math.min(138, lift)));
     }
+    cursor += clusterSpan + between(coinRng, 52, 142);
   }
 
   const hazards = [];
-  const heights = [68, 118, 152, 92];
-  for (let x = coaster.minX + 560, i = 0; x < coaster.maxX - 120; x += 730, i++) {
+  const hazardRng = makeRng(0x5ca1ab1e);
+  let hazardId = 0;
+  for (
+    let x = coaster.minX + 430;
+    x < coaster.maxX + coaster.w - 120;
+    x += between(hazardRng, 320, 690)
+  ) {
     const deck = coasterDeckY(coaster, x);
-    const baseY = deck - heights[i % heights.length];
     hazards.push({
-      id: `f${i}`,
+      id: `f${hazardId++}`,
+      type: 'flyer',
       baseX: x,
-      baseY,
+      baseY: deck - between(hazardRng, 62, 158),
       x,
-      y: baseY,
+      y: 0,
       w: 30,
       h: 22,
-      rangeX: 50 + (i % 4) * 12,
-      rangeY: 30 + (i % 3) * 8,
-      speed: 1.12 + (i % 5) * 0.13,
-      phase: i * 1.73,
+      rangeX: between(hazardRng, 32, 82),
+      rangeY: between(hazardRng, 18, 58),
+      speed: between(hazardRng, 0.95, 1.75),
+      phase: between(hazardRng, 0, TAU),
     });
   }
+
+  // Low floating mines force a timed jump without blocking the cart itself.
+  for (
+    let x = coaster.minX + 940;
+    x < coaster.maxX - 140;
+    x += between(hazardRng, 850, 1500)
+  ) {
+    const deck = coasterDeckY(coaster, x);
+    hazards.push({
+      id: `m${hazardId++}`,
+      type: 'mine',
+      baseX: x,
+      baseY: deck - 36,
+      x,
+      y: 0,
+      w: 24,
+      h: 24,
+      rangeX: between(hazardRng, 4, 14),
+      rangeY: between(hazardRng, 3, 8),
+      speed: between(hazardRng, 1.2, 1.9),
+      phase: between(hazardRng, 0, TAU),
+    });
+  }
+  for (const hazard of hazards) hazard.y = hazard.baseY;
 
   return {
     id: 'thrilling-spine',

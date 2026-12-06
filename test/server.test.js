@@ -159,10 +159,18 @@ test('server rules enforce grabs, power-up blocks and the carry timeout', { time
     const hostJoined = await host.waitFor('joined');
     assert.equal(hostJoined.goalScore, 75);
     assert.equal(hostJoined.matchSeconds, 90);
+
+    const listedBefore = await fetch(`http://127.0.0.1:${server.port}/api/rooms`).then((res) => res.json());
+    assert.equal(listedBefore.rooms.length, 1);
+    assert.equal(listedBefore.rooms[0].code, hostJoined.code);
+    assert.equal(listedBefore.rooms[0].players, 1);
+
     guest.send({ t: 'join', mode: 'join', code: hostJoined.code, name: 'Rival' });
     const guestJoined = await guest.waitFor('joined');
     assert.equal(guestJoined.goalScore, 75);
     assert.equal(guestJoined.matchSeconds, 90);
+    const listedFull = await fetch(`http://127.0.0.1:${server.port}/api/rooms`).then((res) => res.json());
+    assert.equal(listedFull.rooms.length, 0, 'full rooms are not joinable');
 
     host.send({ t: 'ready', ready: true });
     guest.send({ t: 'ready', ready: true });
@@ -176,6 +184,21 @@ test('server rules enforce grabs, power-up blocks and the carry timeout', { time
     assert.equal(begin.matchSeconds, 90);
     assert.equal(begin.endsAt - begin.startAt, 90_000);
     await host.waitFor('phase', (message) => message.phase === 'playing', 6000);
+
+    await t.test('relays each player position to the other client', async () => {
+      host.clear();
+      guest.clear();
+      sendPosition(host, HOST_X, HOST_Y);
+      const hostPeer = await guest.waitFor('peer', (message) => message.id === hostJoined.youId);
+      assert.equal(hostPeer.x, HOST_X);
+      assert.equal(hostPeer.y, HOST_Y);
+
+      sendPosition(guest, GUEST_CLOSE_X, HOST_Y, -1);
+      const guestPeer = await host.waitFor('peer', (message) => message.id === guestJoined.youId);
+      assert.equal(guestPeer.x, GUEST_CLOSE_X);
+      assert.equal(guestPeer.y, HOST_Y);
+      assert.equal(guestPeer.face, -1);
+    });
 
     const placePlayers = async (guestX) => {
       host.clear();

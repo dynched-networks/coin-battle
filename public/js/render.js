@@ -963,8 +963,55 @@ export class Renderer {
 
   drawHazards(ctx, game) {
     for (const hazard of game.hazards || []) {
-      this.drawFlyer(ctx, hazard, game.time);
+      if (hazard.type === 'mine') this.drawMine(ctx, hazard, game.time);
+      else this.drawFlyer(ctx, hazard, game.time);
     }
+  }
+
+  drawMine(ctx, hazard, time) {
+    const cx = hazard.x + hazard.w / 2;
+    const cy = hazard.y + hazard.h / 2;
+    const pulse = 0.65 + Math.sin(time * 6 + hazard.phase) * 0.35;
+    ctx.save();
+
+    ctx.globalAlpha = 0.25 * pulse;
+    ctx.fillStyle = '#ff9b5e';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 25, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    ctx.fillStyle = '#31283b';
+    ctx.strokeStyle = '#17121f';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 8; i++) {
+      const angle = (i / 8) * TAU + time * 0.35;
+      const inner = 10;
+      const outer = 19;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(angle - 0.22) * inner, cy + Math.sin(angle - 0.22) * inner);
+      ctx.lineTo(cx + Math.cos(angle) * outer, cy + Math.sin(angle) * outer);
+      ctx.lineTo(cx + Math.cos(angle + 0.22) * inner, cy + Math.sin(angle + 0.22) * inner);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    const shell = ctx.createRadialGradient(cx - 3, cy - 4, 1, cx, cy, 11);
+    shell.addColorStop(0, '#7a647e');
+    shell.addColorStop(0.55, '#3b2d45');
+    shell.addColorStop(1, '#17111d');
+    ctx.fillStyle = shell;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 11, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = `rgba(255, 95, 73, ${0.45 + pulse * 0.55})`;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 4.2, 0, TAU);
+    ctx.fill();
+    ctx.restore();
   }
 
   drawFlyer(ctx, hazard, time) {

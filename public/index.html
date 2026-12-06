@@ -123,8 +123,17 @@
                   <input id="code-input" class="code-input" maxlength="4" inputmode="text" autocapitalize="characters"
                     autocomplete="off" spellcheck="false" placeholder="ABCD" aria-describedby="code-help" />
                 </label>
-                <p class="micro" id="code-help">Ask the host for their 4-letter code. You will ride the course they picked.</p>
+                <p class="micro" id="code-help">Enter the host's 4-letter code, or pick a room waiting below.</p>
                 <button class="btn primary big" id="btn-join" type="button">Join battle</button>
+                <div class="open-rooms">
+                  <div class="open-rooms-head">
+                    <span>Rooms waiting</span>
+                    <button class="link-btn subtle" id="btn-refresh-rooms" type="button">Refresh</button>
+                  </div>
+                  <div class="join-list" id="join-list" aria-live="polite">
+                    <p class="join-empty">Looking for open rooms…</p>
+                  </div>
+                </div>
               </div>
 
               <p class="error" id="home-error" role="alert"></p>
@@ -276,11 +285,12 @@
           <section>
             <h3>Course notes</h3>
             <p><strong>Golden Gulch</strong> is six screens wide and mirrored, with brick shelves, pipe tops, spring pads, a high route and ten pits. Falling into a pit drops you back to the last safe ground, and grumps patrol the walkways: land on them to bounce, touch them and you will be stunned and drop your momentum.</p>
-            <p><strong>Thrilling Spine</strong> is a longer, bottomless mine with one fast coaster that rolls up and down a wavy rail. Both riders start on the cart. Jump the coin arcs as it reverses across the cavern, dodge the flying enemies that kill on contact, and use <strong>E</strong> to grab and throw your rival over the side.</p>
+            <p><strong>Thrilling Spine</strong> is a longer, bottomless mine with one fast coaster that rolls along a shifting rail. Both riders start on the cart. Coins appear in uneven clusters, flying enemies patrol above the track, and low floating mines have to be jumped. Use <strong>E</strong> to grab and throw your rival over the side.</p>
           </section>
           <section>
             <h3>Playing far apart</h3>
-            <p>Host creates the room and sends either the 4-letter code or the invite link. Your rival opens the link, enters a name, and joins. Movement runs locally so it feels snappy; the server referees every coin and the clock.</p>
+            <p>Host creates the room and sends either the 4-letter code or the invite link. Your rival can also open the Join tab and pick the room from the waiting list. Movement runs locally so it feels snappy; the server referees every coin, hazard and the clock.</p>
+            <p>Play in two visible windows or on two devices. Browsers throttle hidden tabs, which pauses that player's runner.</p>
           </section>
         </div>
       </form>

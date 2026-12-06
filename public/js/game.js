@@ -432,7 +432,7 @@ export class Game {
     player.heldBy = null;
     if (player.id === this.youId) this.input.clear();
     this.burst(player.deathX, player.deathY + 20, '#ff8b95', 16, 210);
-    this.popup(player.deathX, player.deathY - 8, cause === 'hazard' ? 'flyer KO!' : 'down!', '#ff9d9d');
+    this.popup(player.deathX, player.deathY - 8, cause === 'hazard' ? 'hazard KO!' : 'down!', '#ff9d9d');
     this.shake = Math.max(this.shake, 6);
     this.callbacks.onSound?.('hurt');
   }

@@ -13,6 +13,7 @@ import {
   DEFAULT_LEVEL_ID,
   LEVELS,
   RESPAWN_DELAY_MS,
+  coasterAngle,
   coasterDeckY,
   coasterSurfaceY,
   normalizeLevelId,
@@ -172,35 +173,47 @@ test('builds the longer Thrilling Spine as a rideable, wavy coaster', () => {
     );
   }
 
-  const deckSamples = [0, 1, 2, 3, 4].map((step) =>
-    coasterDeckY(coaster, coaster.minX + step * coaster.wavelength * 0.25)
+  assert.ok(coaster.waves.length >= 3, 'the rail mixes several wave lengths');
+  const deckSamples = Array.from({ length: 160 }, (_, i) =>
+    coasterDeckY(coaster, coaster.minX + (i / 159) * (coaster.maxX - coaster.minX))
   );
   assert.ok(Math.max(...deckSamples) - Math.min(...deckSamples) > 60, 'the track rolls up and down');
   assert.ok(
-    Math.abs(
-      coasterSurfaceY(coaster, coaster.x + coaster.w) -
-        coasterSurfaceY(coaster, coaster.x)
-    ) > 10,
-    'the cart deck pitches with the rail'
+    new Set(deckSamples.map((y) => y.toFixed(1))).size > 100,
+    'the track does not repeat a single simple wave'
   );
+  const trackAngles = Array.from({ length: 160 }, (_, i) =>
+    Math.abs(coasterAngle(coaster, coaster.minX + (i / 159) * (coaster.maxX - coaster.minX)))
+  );
+  assert.ok(Math.max(...trackAngles) > 0.03, 'the cart deck pitches with the rail');
 
-  assert.ok(spine.coins.length >= 300, 'the long mine is packed with coin arcs');
+  assert.ok(spine.coins.length >= 300, 'the long mine is packed with coins');
   assert.equal(new Set(spine.coins.map((coin) => coin.id)).size, spine.coins.length);
   for (const coin of spine.coins) {
     assert.ok(coin.tx >= 0 && coin.tx < spine.cols);
     assert.ok(coin.ty >= 0 && coin.ty < ROWS);
     const deck = coasterDeckY(coaster, coin.x);
     assert.ok(coin.y < deck, `coin ${coin.id} hovers above the ride`);
-    assert.ok(coin.y > deck - 190, `coin ${coin.id} stays reachable`);
+    assert.ok(coin.y > deck - 150, `coin ${coin.id} stays reachable`);
     assert.equal(isSolidAt(spine, coin.tx, coin.ty), false, `coin ${coin.id} is reachable`);
   }
 
-  assert.ok(spine.hazards.length >= 12, 'the mine has flying enemies');
-  for (const hazard of spine.hazards) {
-    assert.equal(hazard.w, 30);
-    assert.equal(hazard.h, 22);
-    assert.ok(hazard.baseX > coaster.minX && hazard.baseX < coaster.maxX);
-    assert.ok(hazard.baseY < coasterDeckY(coaster, hazard.baseX), 'flyer hovers above the cart');
+  const flyers = spine.hazards.filter((hazard) => hazard.type === 'flyer');
+  const mines = spine.hazards.filter((hazard) => hazard.type === 'mine');
+  assert.ok(flyers.length >= 24, 'the mine has plenty of flying enemies');
+  assert.ok(mines.length >= 8, 'the mine has low floating mines');
+  for (const flyer of flyers) {
+    assert.equal(flyer.w, 30);
+    assert.equal(flyer.h, 22);
+    assert.ok(flyer.baseX > coaster.minX && flyer.baseX < coaster.maxX);
+    assert.ok(flyer.baseY < coasterDeckY(coaster, flyer.baseX), 'flyer hovers above the cart');
+  }
+  for (const mine of mines) {
+    assert.equal(mine.w, 24);
+    assert.equal(mine.h, 24);
+    assert.ok(mine.baseX > coaster.minX && mine.baseX < coaster.maxX);
+    assert.ok(mine.baseY > coasterDeckY(coaster, mine.baseX) - 55, 'mine floats low over the deck');
+    assert.ok(mine.baseY < coasterDeckY(coaster, mine.baseX) - 20, 'mine leaves room to jump');
   }
 
   assert.equal(spine.blocks.length, 0);

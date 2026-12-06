@@ -96,6 +96,31 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (pathname === '/api/rooms') {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.writeHead(405, { allow: 'GET, HEAD' }).end('Method not allowed');
+      return;
+    }
+    const open = [...rooms.values()]
+      .filter((room) => room.phase === 'lobby' && room.players.size < MAX_PLAYERS)
+      .map((room) => {
+        const host = room.players.get(room.hostId);
+        return {
+          code: room.code,
+          hostName: host?.name || 'Host',
+          levelId: room.levelId,
+          levelName: room.level.name,
+          goalScore: room.goalScore,
+          matchSeconds: room.matchSeconds,
+          players: room.players.size,
+          maxPlayers: MAX_PLAYERS,
+        };
+      });
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+    res.end(JSON.stringify({ rooms: open }));
+    return;
+  }
+
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { allow: 'GET, HEAD' }).end('Method not allowed');
     return;

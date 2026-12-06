@@ -57,8 +57,8 @@ docker run --rm -p 4567:3000 clanker-coin
 ```
 
 Put it behind HTTPS and the client automatically switches to `wss://`. Health
-check: `GET /healthz`. Rooms are in memory, so restarting the process clears
-any live rooms.
+check: `GET /healthz`; the Join tab reads open lobbies from `GET /api/rooms`.
+Rooms are in memory, so restarting the process clears any live rooms.
 
 ## Play with a friend
 
@@ -69,7 +69,8 @@ any live rooms.
    and send it to the other player. The invitee rides whatever course and rules
    the host picked.
 3. They open the link; the room code is filled in and a banner confirms the
-   invitation. They add a name and click **Join battle**.
+   invitation. They add a name and click **Join battle**. They can also open the
+   **Join** tab, where rooms waiting for a second player are listed automatically.
 4. Both players click **I'm ready**; the host clicks **Start battle**.
 5. First player to the host's coin goal wins — the defaults are 60 coins on
    Golden Gulch and 100 on Thrilling Spine. If nobody reaches it, the biggest
@@ -149,11 +150,14 @@ single fast coaster. There is no floor: both players spawn on the 416px-wide car
 deck, and the cart reverses back and forth at about 430 pixels per second along a
 wavy rail that climbs and drops through the cavern.
 
-- **Coin arcs** hang above the rails in five-coin waves. Jump from the moving
-  deck to sweep a whole arc, then land back before the cart carries on without
-  you.
-- **Flying enemies** patrol above the track and kill on contact. Time your jumps
-  around them; a hit knocks you out for **1.5 seconds** and the cart keeps moving.
+- **Coins** appear in irregular clusters with uneven gaps and heights, so there
+  is no single repeating jump pattern. Jump from the moving deck to sweep a
+  cluster, then land back before the cart carries on without you.
+- **Flying enemies** patrol above the track on mixed paths and kill on contact.
+  Time your jumps around them; a hit knocks you out for **1.5 seconds** and the
+  cart keeps moving.
+- **Low floating mines** hover just above the deck and force a timed jump. They
+  bob and drift enough that you cannot clear them by standing still.
 - **Falling off** does not end the round or cost coins. You drop back onto the
   cart after 1.5 seconds, which keeps the duel moving but gives your rival a free
   run at the next arc.

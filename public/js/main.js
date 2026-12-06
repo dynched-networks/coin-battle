@@ -34,6 +34,8 @@ const elements = {
   tabJoin: $('tab-join'),
   panelHost: $('panel-host'),
   panelJoin: $('panel-join'),
+  joinList: $('join-list'),
+  refreshRooms: $('btn-refresh-rooms'),
   padStatus: $('pad-status'),
   padStatusText: $('pad-status-text'),
   levelInputs: [...document.querySelectorAll('input[name="level"]')],
@@ -154,11 +156,78 @@ function setTab(tab) {
   elements.tabJoin.setAttribute('aria-selected', String(!host));
   elements.panelHost.classList.toggle('hidden', !host);
   elements.panelJoin.classList.toggle('hidden', host);
-  if (!host) elements.code.focus();
+  if (!host) {
+    loadOpenRooms();
+    elements.code.focus();
+  }
 }
 
 function showHomeError(message) {
   elements.homeError.textContent = message || '';
+}
+
+let roomsRequest = 0;
+
+function makeRoomCard(room) {
+  const card = document.createElement('button');
+  card.type = 'button';
+  card.className = 'room-card';
+  card.setAttribute('aria-label', `Join ${room.hostName}'s ${room.levelName} room ${room.code}`);
+
+  const code = document.createElement('span');
+  code.className = 'room-card-code';
+  code.textContent = room.code;
+
+  const copy = document.createElement('span');
+  copy.className = 'room-card-copy';
+  const title = document.createElement('strong');
+  title.textContent = `${room.hostName}'s room`;
+  const meta = document.createElement('small');
+  meta.textContent = `${room.levelName} · First to ${room.goalScore} · ${formatClock(room.matchSeconds)}`;
+  copy.append(title, meta);
+
+  const slots = document.createElement('span');
+  slots.className = 'room-card-slots';
+  slots.textContent = `${room.players}/${room.maxPlayers}`;
+
+  card.append(code, copy, slots);
+  card.addEventListener('click', () => {
+    if (state.busy) return;
+    elements.code.value = room.code;
+    enterRoom('join');
+  });
+  return card;
+}
+
+async function loadOpenRooms() {
+  const request = ++roomsRequest;
+  elements.joinList.replaceChildren();
+  const loading = document.createElement('p');
+  loading.className = 'join-empty';
+  loading.textContent = 'Looking for open rooms…';
+  elements.joinList.append(loading);
+
+  try {
+    const response = await fetch('/api/rooms', { cache: 'no-store' });
+    if (!response.ok) throw new Error('Room list unavailable');
+    const data = await response.json();
+    if (request !== roomsRequest) return;
+    const rooms = Array.isArray(data.rooms) ? data.rooms : [];
+    if (!rooms.length) {
+      const empty = document.createElement('p');
+      empty.className = 'join-empty';
+      empty.textContent = 'No rooms waiting yet. Ask the host for a code, or host one yourself.';
+      elements.joinList.replaceChildren(empty);
+      return;
+    }
+    elements.joinList.replaceChildren(...rooms.map(makeRoomCard));
+  } catch {
+    if (request !== roomsRequest) return;
+    const error = document.createElement('p');
+    error.className = 'join-empty';
+    error.textContent = 'Could not load open rooms. Enter a code instead.';
+    elements.joinList.replaceChildren(error);
+  }
 }
 
 function setBusy(busy) {
@@ -1022,6 +1091,7 @@ function bindTouchButton(element, onPress, onRelease) {
 
 elements.tabHost.addEventListener('click', () => setTab('host'));
 elements.tabJoin.addEventListener('click', () => setTab('join'));
+elements.refreshRooms.addEventListener('click', loadOpenRooms);
 elements.create.addEventListener('click', () => enterRoom('create'));
 elements.join.addEventListener('click', () => enterRoom('join'));
 elements.solo.addEventListener('click', () => enterRoom('create', { solo: true }));
@@ -1137,5 +1207,9 @@ if (invite) {
 }
 
 if (isMobileBrowser()) document.body.classList.add('touch-mode');
+
+window.addEventListener('focus', () => {
+  if (!elements.panelJoin.classList.contains('hidden')) loadOpenRooms();
+});
 
 showHome();
