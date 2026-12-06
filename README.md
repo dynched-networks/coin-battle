@@ -77,10 +77,11 @@ the controls and seeing the level.
 | Move | `A` / `D` or `←` / `→` |
 | Jump | `Space`, `W`, or `↑` (hold for a higher jump) |
 | Gamepad | Left stick or D-pad to move; either primary face button to jump |
+| Touch | On-screen D-pad to move; Jump button (hold for a higher jump) |
 
-Keyboard and a USB/Bluetooth gamepad both work at the same time. A phone or
-tablet can join a room, but without touch controls it needs a supported
-controller to play.
+On phones and tablets, the D-pad and Jump button appear over the game during a
+match. Keyboard, a USB/Bluetooth gamepad and touch input all work at the same
+time, so a controller remains usable if one is connected.
 
 ### Gamepads
 
@@ -142,8 +143,8 @@ public/js/net.js     Tiny WebSocket client
   return to the menu.
 - If a player leaves mid-match, the other player gets the results screen with the
   score at that moment.
-- No mobile touch controls; gamepad support depends on the browser and OS
-  exposing the controller.
+- Touch controls cover movement and jump and appear on mobile/coarse-pointer
+  devices. Gamepad support depends on the browser and OS exposing the controller.
 - The server is a plain Node process; it needs a host that can run `npm start`
   or the included Compose stack and keep a WebSocket open (Render, Fly.io,
   Railway, a VPS, or a tunnel).

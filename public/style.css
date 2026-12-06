@@ -1264,6 +1264,90 @@ input:focus {
   min-width: 40px;
 }
 
+/* ---------- Touch controls ---------- */
+
+.touch-controls {
+  display: none;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 35;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 24px max(16px, env(safe-area-inset-left)) max(18px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-right));
+  background: linear-gradient(180deg, rgba(3, 9, 16, 0), rgba(3, 9, 16, 0.82));
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+body.touch-mode.touch-active .touch-controls {
+  display: flex;
+}
+
+.touch-hint {
+  display: none;
+}
+
+body.touch-mode .keyboard-hint {
+  display: none;
+}
+
+body.touch-mode .touch-hint {
+  display: inline;
+}
+
+body.touch-mode.touch-active .footer {
+  visibility: hidden;
+}
+
+.touch-dpad {
+  display: flex;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.touch-btn {
+  display: grid;
+  place-items: center;
+  width: clamp(58px, 17vw, 72px);
+  height: clamp(58px, 17vw, 72px);
+  padding: 0;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(8, 18, 30, 0.78);
+  color: #f4f8ff;
+  font-family: inherit;
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+}
+
+.touch-btn.pressed,
+.touch-btn:active {
+  transform: scale(0.94);
+  border-color: rgba(255, 207, 77, 0.6);
+  background: rgba(255, 207, 77, 0.2);
+}
+
+.touch-jump {
+  width: clamp(72px, 21vw, 88px);
+  height: clamp(72px, 21vw, 88px);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 25%, rgba(255, 230, 140, 0.28), rgba(8, 18, 30, 0.85) 70%);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  pointer-events: auto;
+}
+
 .dot-sep {
   margin: 0 4px;
   opacity: 0.5;

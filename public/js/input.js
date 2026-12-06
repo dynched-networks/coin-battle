@@ -82,6 +82,9 @@ export class Input {
     this.padRight = false;
     this.padJumpHeld = false;
     this.padJumpDown = false;
+    this.touchLeft = false;
+    this.touchRight = false;
+    this.touchJumpHeld = false;
     this.pad = null;
     this.padKey = '';
     this.onGamepadChange = onGamepadChange;
@@ -92,6 +95,9 @@ export class Input {
       this.keyLeft = false;
       this.keyRight = false;
       this.keyJumpHeld = false;
+      this.touchLeft = false;
+      this.touchRight = false;
+      this.touchJumpHeld = false;
       this.refresh();
     };
     this.onGamepadConnected = () => this.poll();
@@ -123,7 +129,11 @@ export class Input {
     if (next) {
       // A button already held when input turns on is not a new press.
       this.padJumpDown = readGamepad(this.pad).jump;
+      this.touchLeft = false;
+      this.touchRight = false;
+      this.touchJumpHeld = false;
       this.jumpPressed = false;
+      this.refresh();
     } else {
       this.clear();
     }
@@ -149,9 +159,26 @@ export class Input {
   }
 
   refresh() {
-    this.left = this.keyLeft || this.padLeft;
-    this.right = this.keyRight || this.padRight;
-    this.jumpHeld = this.keyJumpHeld || this.padJumpHeld;
+    this.left = this.keyLeft || this.padLeft || this.touchLeft;
+    this.right = this.keyRight || this.padRight || this.touchRight;
+    this.jumpHeld = this.keyJumpHeld || this.padJumpHeld || this.touchJumpHeld;
+  }
+
+  setTouchLeft(down) {
+    this.touchLeft = this.enabled && Boolean(down);
+    this.refresh();
+  }
+
+  setTouchRight(down) {
+    this.touchRight = this.enabled && Boolean(down);
+    this.refresh();
+  }
+
+  setTouchJump(down) {
+    const next = this.enabled && Boolean(down);
+    if (next && !this.touchJumpHeld) this.jumpPressed = true;
+    this.touchJumpHeld = next;
+    this.refresh();
   }
 
   poll() {
@@ -200,6 +227,9 @@ export class Input {
     this.padLeft = false;
     this.padRight = false;
     this.padJumpHeld = false;
+    this.touchLeft = false;
+    this.touchRight = false;
+    this.touchJumpHeld = false;
     this.jumpPressed = false;
     // A held button should not count as a fresh press on the next frame.
     this.padJumpDown = readGamepad(this.pad).jump;

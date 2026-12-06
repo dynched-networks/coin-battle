@@ -43,6 +43,10 @@ const elements = {
   lobbyHint: $('lobby-hint'),
   lobbyPanel: $('lobby-panel'),
   matchBar: $('match-bar'),
+  touchControls: $('touch-controls'),
+  touchLeft: $('touch-left'),
+  touchRight: $('touch-right'),
+  touchJump: $('touch-jump'),
 
   hud: $('hud'),
   hudLeft: $('hud-left'),
@@ -151,6 +155,7 @@ function showHome() {
   elements.matchBar.classList.add('hidden');
   elements.lobbyPanel.classList.add('hidden');
   elements.countdown.classList.add('hidden');
+  document.body.classList.remove('touch-active');
   closeResults();
   clearTimeout(closeTimer);
 }
@@ -178,6 +183,7 @@ function showLobby() {
   elements.matchBar.classList.add('hidden');
   elements.countdown.classList.add('hidden');
   elements.results.classList.add('hidden');
+  document.body.classList.remove('touch-active');
 }
 
 function showMatch() {
@@ -185,6 +191,7 @@ function showMatch() {
   elements.matchBar.classList.remove('hidden');
   elements.hud.classList.remove('hidden');
   elements.results.classList.add('hidden');
+  document.body.classList.add('touch-active');
 }
 
 function goHome() {
@@ -674,6 +681,7 @@ function showResults(msg) {
 
   elements.results.classList.remove('hidden');
   elements.countdown.classList.add('hidden');
+  document.body.classList.remove('touch-active');
 }
 
 function updateRematchState() {
@@ -801,6 +809,42 @@ function requestRematch() {
   elements.resultsHint.textContent = 'Waiting for your rival to ready up…';
 }
 
+function isMobileBrowser() {
+  const ua = navigator.userAgent || '';
+  const mobileUa = /Android|iPhone|iPad|iPod|Mobile|Windows Phone/i.test(ua);
+  const mobileData = navigator.userAgentData?.mobile === true;
+  const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+  const touch = (navigator.maxTouchPoints || 0) > 0;
+  return mobileData || mobileUa || (coarse && touch);
+}
+
+function bindTouchButton(element, onPress, onRelease) {
+  if (!element) return;
+  let pointerId = null;
+  element.addEventListener('pointerdown', (event) => {
+    if (!input.enabled) return;
+    event.preventDefault();
+    pointerId = event.pointerId;
+    try {
+      element.setPointerCapture(pointerId);
+    } catch {
+      // Pointer capture is a nicety; keep the button working without it.
+    }
+    element.classList.add('pressed');
+    onPress();
+  });
+  const release = (event) => {
+    if (pointerId !== null && event.pointerId !== pointerId) return;
+    pointerId = null;
+    element.classList.remove('pressed');
+    onRelease();
+  };
+  element.addEventListener('pointerup', release);
+  element.addEventListener('pointercancel', release);
+  element.addEventListener('lostpointercapture', release);
+  element.addEventListener('contextmenu', (event) => event.preventDefault());
+}
+
 // ---------------------------------------------------------------------------
 // Wiring
 // ---------------------------------------------------------------------------
@@ -839,6 +883,15 @@ elements.leaveMatch.addEventListener('click', goHome);
 elements.rematch.addEventListener('click', requestRematch);
 elements.exit.addEventListener('click', goHome);
 
+bindTouchButton(elements.touchLeft, () => input.setTouchLeft(true), () => input.setTouchLeft(false));
+bindTouchButton(elements.touchRight, () => input.setTouchRight(true), () => input.setTouchRight(false));
+bindTouchButton(elements.touchJump, () => input.setTouchJump(true), () => input.setTouchJump(false));
+window.addEventListener('blur', () => {
+  for (const element of [elements.touchLeft, elements.touchRight, elements.touchJump]) {
+    element?.classList.remove('pressed');
+  }
+});
+
 elements.help.addEventListener('click', () => {
   if (typeof elements.helpDialog.showModal === 'function') elements.helpDialog.showModal();
   else elements.helpDialog.setAttribute('open', '');
@@ -874,5 +927,7 @@ if (invite) {
   if (!elements.name.value) elements.name.focus();
   else elements.join.focus();
 }
+
+if (isMobileBrowser()) document.body.classList.add('touch-mode');
 
 showHome();

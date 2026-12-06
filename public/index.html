@@ -167,9 +167,10 @@
           </div>
 
           <div class="match-bar hidden" id="match-bar">
-            <p><span class="key">A</span><span class="key">D</span> move <span class="key wide">space</span> jump <span class="dot-sep">·</span> Most coins when time runs out wins.</p>
+            <p><span class="keyboard-hint"><span class="key">A</span><span class="key">D</span> move <span class="key wide">space</span> jump</span><span class="touch-hint">Touch controls below</span><span class="dot-sep">·</span> Most coins when time runs out wins.</p>
             <button class="link-btn subtle" id="btn-leave-match" type="button">Leave battle</button>
           </div>
+
         </section>
       </main>
 
@@ -193,6 +194,15 @@
       </div>
     </div>
 
+    <!-- Kept outside the animated room view so fixed positioning is viewport-relative. -->
+    <div class="touch-controls" id="touch-controls" role="group" aria-label="Touch controls">
+      <div class="touch-dpad">
+        <button class="touch-btn touch-dir" id="touch-left" type="button" aria-label="Move left">←</button>
+        <button class="touch-btn touch-dir" id="touch-right" type="button" aria-label="Move right">→</button>
+      </div>
+      <button class="touch-btn touch-jump" id="touch-jump" type="button" aria-label="Jump">Jump</button>
+    </div>
+
     <!-- ============================ HELP ============================ -->
     <dialog id="help-dialog" class="help-dialog">
       <form method="dialog" class="help-inner">
@@ -212,8 +222,9 @@
               <li><span><span class="key">A</span><span class="key">D</span> or <span class="key">←</span><span class="key">→</span></span><span>Move</span></li>
               <li><span><span class="key wide">space</span> or <span class="key">W</span></span><span>Jump (hold for height)</span></li>
               <li><span>Gamepad</span><span>Left stick or D-pad to move; either primary face button to jump</span></li>
+              <li><span>Touch</span><span>On phones and tablets: on-screen D-pad to move, Jump to leap</span></li>
             </ul>
-            <p class="micro">Keyboard or a USB/Bluetooth controller. Two players, two machines, one room code.</p>
+            <p class="micro">Keyboard, a USB/Bluetooth controller, or the on-screen controls on a phone or tablet. Two players, two machines, one room code.</p>
             <p class="micro">For a controller, press a button after the page loads so the browser detects it.</p>
           </section>
           <section>

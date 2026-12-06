@@ -60,7 +60,7 @@ test('recognizes Nintendo controller ids', () => {
   assert.equal(isNintendoPad({ id: 'DualSense Wireless Controller' }), false);
 });
 
-test('merges keyboard input and registers a new pad first press', () => {
+test('merges keyboard, gamepad and touch input and registers a new pad first press', () => {
   globalThis.window = { addEventListener() {} };
   globalThis.HTMLElement = class {};
   globalThis.requestAnimationFrame = () => 1;
@@ -92,6 +92,18 @@ test('merges keyboard input and registers a new pad first press', () => {
   press('ArrowLeft', false);
   assert.equal(input.left, false);
 
+  input.setTouchRight(true);
+  assert.equal(input.right, true);
+  input.setTouchRight(false);
+  input.setTouchLeft(true);
+  assert.equal(input.left, true);
+  input.setTouchLeft(false);
+  input.setTouchJump(true);
+  assert.equal(input.jumpHeld, true);
+  assert.equal(input.takeJump(), true);
+  input.setTouchJump(false);
+  assert.equal(input.jumpHeld, false);
+
   // Browsers expose a pad on the first button press; that press should jump.
   const firstPad = makePad({ id: 'Nintendo Switch Pro Controller' });
   setButton(firstPad, 0, true);
@@ -117,6 +129,9 @@ test('merges keyboard input and registers a new pad first press', () => {
 
   input.enabled = false;
   assert.equal(input.right, false);
+  input.setTouchRight(true);
+  assert.equal(input.right, false, 'touch movement is ignored while disabled');
+  input.setTouchRight(false);
   setButton(firstPad, 0, true);
   input.poll();
   input.enabled = true;
