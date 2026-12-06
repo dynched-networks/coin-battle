@@ -564,6 +564,10 @@ const handlers = {
     state.game?.applyThrown(msg);
   },
 
+  grabLost(msg) {
+    state.game?.applyGrabLost(msg.id);
+  },
+
   respawn(msg) {
     state.game?.applyRespawn(msg.kind || 'coin', msg.ids || []);
   },
@@ -831,7 +835,7 @@ function clearPowerHud() {
 
 function updatePowerHud(powers) {
   const key = powers
-    .map((power) => `${power.type}:${Math.ceil(power.remaining / 1000)}`)
+    .map((power) => `${power.type}:${power.type === 'grab' ? 'held' : Math.ceil(power.remaining / 1000)}`)
     .join('|');
   if (key === powerHudKey) return;
   powerHudKey = key;
@@ -850,6 +854,11 @@ function updatePowerHud(powers) {
 
     const label = document.createElement('span');
     label.textContent = power.label || 'Power';
+
+    if (power.type === 'grab') {
+      chip.append(dot, label);
+      return chip;
+    }
 
     const time = document.createElement('b');
     time.textContent = `${Math.ceil(power.remaining / 1000)}s`;

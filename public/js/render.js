@@ -806,6 +806,31 @@ export class Renderer {
       return;
     }
 
+    if (type === 'grab') {
+      // Mitten: three fingers and a thumb behind a rounded palm.
+      for (let i = 0; i < 3; i++) {
+        roundedPath(ctx, -9 + i * 5, -13, 4.2, 11, 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      roundedPath(ctx, 6, -2, 7, 5.5, 2.4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-11, 0);
+      ctx.quadraticCurveTo(-11, -5, -6, -5);
+      ctx.lineTo(7, -5);
+      ctx.quadraticCurveTo(11, -5, 10, 2);
+      ctx.lineTo(8, 11);
+      ctx.quadraticCurveTo(7, 14, 2, 14);
+      ctx.lineTo(-5, 14);
+      ctx.quadraticCurveTo(-10, 14, -10, 9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      return;
+    }
+
     ctx.strokeStyle = meta.color;
     ctx.lineWidth = 3;
     ctx.lineCap = 'round';
@@ -1079,16 +1104,32 @@ export class Renderer {
     for (const player of list) {
       if (player.dead) continue;
       drawRunner(ctx, player, game.time);
+      if (player.hasGrab) this.drawHeldGrab(ctx, player, game.time);
       const isLocal = player.id === game.youId;
       drawNameTag(ctx, player, player.name || 'Player', isLocal ? '#ffd24d' : player.color || '#9fb4d2');
     }
     this.drawGrabPrompt(ctx, game);
   }
 
+  drawHeldGrab(ctx, player, time) {
+    const meta = POWER_TYPES.grab;
+    ctx.save();
+    ctx.translate(player.x + player.w / 2, player.y - 20 + Math.sin(time * 3 + player.slot) * 2);
+    ctx.scale(0.58, 0.58);
+    ctx.shadowColor = meta.color;
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = meta.color;
+    ctx.strokeStyle = 'rgba(4, 15, 24, 0.8)';
+    ctx.lineWidth = 2;
+    this.drawPowerIcon(ctx, 'grab', meta);
+    ctx.restore();
+  }
+
   drawGrabPrompt(ctx, game) {
     if (game.mode !== 'playing') return;
     const local = game.localPlayer();
     if (!local || local.dead || local.heldBy || local.carryingId) return;
+    if (game.level.grabPower && !local.hasGrab) return;
     const rival = [...game.players.values()].find((player) => player.id !== local.id);
     if (!rival || rival.dead || rival.heldBy || rival.carryingId) return;
 

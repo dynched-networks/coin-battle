@@ -57,6 +57,7 @@ test('keeps pickups mirrored and power-ups inside ? blocks', () => {
   }
   assert.equal(level.blocks.length, 34);
   assert.equal(level.goalScore, 60);
+  assert.equal(level.grabPower, false, 'Golden Gulch grab is always available');
   for (const block of level.blocks) {
     assert.equal(level.tiles[block.ty][block.tx], '?');
   }
@@ -299,7 +300,19 @@ test('builds the longer Thrilling Spine as a rideable bone coaster', () => {
   }
 
   assert.equal(spine.blocks.length, 0);
-  assert.equal(spine.powerups.length, 0);
+  assert.equal(spine.grabPower, true, 'Thrilling Spine grab needs a glove');
+  assert.equal(spine.powerups.length, 2, 'two Grab Gloves float on the rail');
+  for (const power of spine.powerups) {
+    assert.equal(power.type, 'grab');
+    assert.equal(power.floating, true);
+    assert.equal(power.y, coasterDeckY(spine.coaster, power.x) - 58, 'glove floats above the deck');
+    assert.ok(power.x > spine.coaster.minX && power.x < spine.coaster.maxX);
+    assert.ok(
+      cacheZones.every((zone) => power.x < zone.start - 32 || power.x > zone.end + 32),
+      `glove ${power.id} stays out of the coin caches`
+    );
+    assert.equal(spine.powerupById.get(power.id), power);
+  }
   assert.equal(spine.springs.length, 0);
   assert.equal(spine.enemies.length, 0);
   assert.equal(spine.goalScore, 100);

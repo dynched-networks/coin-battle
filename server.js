@@ -245,7 +245,9 @@ function roomMessage(room) {
 
 function resetWorld(room) {
   for (const coin of room.level.coins) room.coinState.set(coin.id, null);
-  for (const power of room.level.powerups) room.powerState.set(power.id, 'hidden');
+  for (const power of room.level.powerups) {
+    room.powerState.set(power.id, power.floating ? 'available' : 'hidden');
+  }
   room.blockUse.clear();
   room.carryUntil = 0;
 }
@@ -264,6 +266,7 @@ function startMatch(room) {
     player.face = 1;
     player.carrying = null;
     player.carriedBy = null;
+    player.grab = false;
     player.dead = false;
     player.deadUntil = 0;
   }
@@ -386,6 +389,7 @@ function handleJoin(ws, msg) {
     face: 1,
     carrying: null,
     carriedBy: null,
+    grab: false,
     dead: false,
     deadUntil: 0,
     lastRelayAt: 0,
@@ -462,6 +466,10 @@ function handlePosition(room, player, msg) {
       const carrier = room.players.get(player.carriedBy);
       if (carrier) releaseCarried(room, carrier, 'timeout');
     }
+    if (player.grab) {
+      player.grab = false;
+      broadcast(room, { t: 'grabLost', id: player.id, serverNow: now });
+    }
   } else if (!dead && now >= player.deadUntil) {
     player.dead = false;
   }
@@ -519,6 +527,25 @@ function handlePick(room, player, msg) {
     }
     if (distanceToPlayer(player, power) > CLAIM_RADIUS) {
       send(player.ws, { t: 'deny', kind, id });
+      return;
+    }
+    if (power.type === 'grab') {
+      // A rider who already has a glove leaves this pickup for their rival.
+      if (player.grab) {
+        send(player.ws, { t: 'deny', kind, id });
+        return;
+      }
+      room.powerState.set(id, now);
+      player.grab = true;
+      broadcast(room, {
+        t: 'take',
+        kind,
+        id,
+        by: player.id,
+        type: 'grab',
+        held: true,
+        serverNow: now,
+      });
       return;
     }
     room.powerState.set(id, now);
@@ -622,6 +649,8 @@ function releaseCarried(room, carrier, reason) {
 function handleGrab(room, player) {
   if (room.phase !== 'playing' || player.carriedBy || player.dead) return;
   if (player.deadUntil && Date.now() < player.deadUntil) return;
+  // Thrilling Spine grab/throw is a power-up: no glove, no grab.
+  if (room.level.grabPower && !player.grab) return;
   if (player.carrying) {
     releaseCarried(room, player, 'throw');
     return;
@@ -823,8 +852,10 @@ const ticker = setInterval(() => {
 
     const respawnedPowers = [];
     for (const [id, takenAt] of room.powerState) {
+      const power = room.level.powerupById.get(id);
       if (typeof takenAt === 'number' && now - takenAt >= POWER_RESPAWN_MS) {
-        room.powerState.set(id, 'hidden');
+        // Floating gloves come back on the rail; block powers hide in their block.
+        room.powerState.set(id, power?.floating ? 'available' : 'hidden');
         respawnedPowers.push(id);
       }
     }

@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
+import { buildLevel } from '../shared/level.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -297,6 +298,156 @@ test('server rules enforce grabs, power-up blocks and the carry timeout', { time
       assert.equal(thrown.vy, -150);
       assert.ok(elapsed >= 4900, `carry timeout fired too early: ${elapsed}ms`);
       assert.ok(elapsed < 6000, `carry timeout fired too late: ${elapsed}ms`);
+    });
+  } finally {
+    await Promise.all(clients.map((client) => client.close()));
+    await stopServer(server?.child);
+  }
+});
+
+test('Thrilling Spine grab needs a Grab Glove and loses it on death', { timeout: 30000 }, async (t) => {
+  let server;
+  const clients = [];
+
+  try {
+    server = await startServer();
+    const host = await connectClient(`ws://127.0.0.1:${server.port}/ws`);
+    clients.push(host);
+    const guest = await connectClient(`ws://127.0.0.1:${server.port}/ws`);
+    clients.push(guest);
+
+    const spine = buildLevel('thrilling-spine');
+    const [glove0, glove1] = spine.powerups;
+
+    host.send({
+      t: 'join',
+      mode: 'create',
+      name: 'Host',
+      level: 'thrilling-spine',
+      goalScore: 100,
+      matchSeconds: 120,
+      flyers: false,
+      mines: false,
+    });
+    const hostJoined = await host.waitFor('joined');
+    guest.send({ t: 'join', mode: 'join', code: hostJoined.code, name: 'Rival' });
+    const guestJoined = await guest.waitFor('joined');
+
+    host.send({ t: 'ready', ready: true });
+    guest.send({ t: 'ready', ready: true });
+    await host.waitFor(
+      'room',
+      (message) => message.players.length === 2 && message.players.every((player) => player.ready)
+    );
+    host.send({ t: 'start' });
+    await host.waitFor('begin');
+    await host.waitFor('phase', (message) => message.phase === 'playing', 6000);
+
+    const place = async (hostX, hostY, guestX, guestY) => {
+      host.clear();
+      guest.clear();
+      sendPosition(host, hostX, hostY);
+      sendPosition(guest, guestX, guestY, -1);
+      await delay(100);
+    };
+
+    await t.test('a rider without a glove cannot grab', async () => {
+      await place(HOST_X, HOST_Y, GUEST_JUST_INSIDE_X, HOST_Y);
+
+      host.send({ t: 'grab' });
+      await delay(250);
+      assert.equal(
+        host.messages.some((message) => message.t === 'grab'),
+        false,
+        'an empty-handed grab must be ignored'
+      );
+    });
+
+    await t.test('the floating glove grants grab and is left for the rival', async () => {
+      host.clear();
+      sendPosition(host, glove0.x - 15, glove0.y - 24);
+      await delay(100);
+      host.send({ t: 'pick', kind: 'power', id: glove0.id });
+      const taken = await host.waitFor(
+        'take',
+        (message) => message.kind === 'power' && message.id === glove0.id
+      );
+      assert.equal(taken.type, 'grab');
+      assert.equal(taken.held, true);
+      assert.equal(taken.by, hostJoined.youId);
+
+      // A rider who already holds a glove does not consume the next one.
+      host.clear();
+      sendPosition(host, glove1.x - 15, glove1.y - 24);
+      await delay(100);
+      host.send({ t: 'pick', kind: 'power', id: glove1.id });
+      await host.waitFor('deny', (message) => message.kind === 'power' && message.id === glove1.id);
+      assert.equal(
+        host.messages.some((message) => message.t === 'take' && message.id === glove1.id),
+        false,
+        'a held glove leaves the next pickup on the rail'
+      );
+
+      guest.clear();
+      sendPosition(guest, glove1.x - 15, glove1.y - 24);
+      await delay(100);
+      guest.send({ t: 'pick', kind: 'power', id: glove1.id });
+      const rivalTake = await guest.waitFor(
+        'take',
+        (message) => message.kind === 'power' && message.id === glove1.id
+      );
+      assert.equal(rivalTake.type, 'grab');
+      assert.equal(rivalTake.by, guestJoined.youId);
+    });
+
+    await t.test('throwing keeps the glove, dying removes it', async () => {
+      await place(HOST_X, HOST_Y, GUEST_JUST_INSIDE_X, HOST_Y);
+
+      host.send({ t: 'grab' });
+      await host.waitFor('grab', (message) => message.by === hostJoined.youId);
+      host.send({ t: 'grab' });
+      await host.waitFor('thrown', (message) => message.by === hostJoined.youId);
+
+      host.clear();
+      guest.clear();
+      host.send({ t: 'grab' });
+      await host.waitFor('grab', (message) => message.by === hostJoined.youId);
+      host.send({ t: 'grab' });
+      await host.waitFor('thrown', (message) => message.by === hostJoined.youId);
+
+      host.clear();
+      host.send({
+        t: 'pos',
+        x: HOST_X,
+        y: HOST_Y,
+        face: 1,
+        vx: 0,
+        vy: 0,
+        anim: 'idle',
+        dead: true,
+      });
+      await host.waitFor('grabLost', (message) => message.id === hostJoined.youId);
+
+      await delay(1650);
+      host.clear();
+      host.send({
+        t: 'pos',
+        x: HOST_X,
+        y: HOST_Y,
+        face: 1,
+        vx: 0,
+        vy: 0,
+        anim: 'idle',
+        dead: false,
+      });
+      await delay(80);
+      host.send({ t: 'grab' });
+      await delay(250);
+      assert.equal(
+        host.messages.some((message) => message.t === 'grab'),
+        false,
+        'the respawned rider needs a new glove'
+      );
     });
   } finally {
     await Promise.all(clients.map((client) => client.close()));

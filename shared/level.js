@@ -51,6 +51,14 @@ export const POWER_TYPES = {
     durationMs: 12000,
     blurb: 'Adds one extra jump in the air.',
   },
+  grab: {
+    label: 'Grab Glove',
+    short: 'GRB',
+    color: '#ffb86b',
+    durationMs: 0,
+    persistent: true,
+    blurb: 'Grab and throw your rival. Lost when you wipe out.',
+  },
 };
 
 const TAU = Math.PI * 2;
@@ -533,6 +541,7 @@ function buildGoldenGulch() {
     blockById: new Map(blocks.map((b) => [b.id, b])),
     powerupById: new Map(powerups.map((p) => [p.id, p])),
     powerupByBlockId: new Map(powerups.map((p) => [p.blockId, p])),
+    grabPower: false,
   };
 }
 
@@ -806,6 +815,19 @@ function buildThrillingSpine() {
     hazard.x = hazard.baseX;
   }
 
+  // Grab Gloves: the cart-only course has no ? blocks, so two floating gloves
+  // sit in clear stretches between caches. The closer rider collects the first;
+  // a rider who already has one leaves it for their rival.
+  const powerups = [2338, 10150].map((x, index) => ({
+    id: `g${index}`,
+    type: 'grab',
+    floating: true,
+    x,
+    y: coasterDeckY(coaster, x) - 58,
+    label: POWER_TYPES.grab.label,
+    color: POWER_TYPES.grab.color,
+  }));
+
   return {
     id: 'thrilling-spine',
     name: LEVELS['thrilling-spine'].name,
@@ -813,7 +835,7 @@ function buildThrillingSpine() {
     tiles,
     coins,
     blocks: [],
-    powerups: [],
+    powerups,
     springs: [],
     enemies: [],
     hazards,
@@ -824,8 +846,9 @@ function buildThrillingSpine() {
     goalScore: LEVELS['thrilling-spine'].goalScore,
     coinById: new Map(coins.map((c) => [c.id, c])),
     blockById: new Map(),
-    powerupById: new Map(),
+    powerupById: new Map(powerups.map((p) => [p.id, p])),
     powerupByBlockId: new Map(),
+    grabPower: true,
   };
 }
 

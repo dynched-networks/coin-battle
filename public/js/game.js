@@ -122,7 +122,8 @@ export class Game {
     this.powerupsArr = this.level.powerups.map((power, index) => ({
       ...power,
       phase: index * 1.7,
-      taken: true,
+      // Floating gloves are already on the rail; block powers wait hidden.
+      taken: !power.floating,
       revealAt: 0,
     }));
     this.powerups = new Map(this.powerupsArr.map((power) => [power.id, power]));
@@ -280,6 +281,7 @@ export class Game {
           heldBy: null,
           onPlatform: false,
           coasterAir: false,
+          hasGrab: false,
           dead: false,
           respawnAt: 0,
           deathX: spawn.x,
@@ -351,7 +353,7 @@ export class Game {
     }
     for (const block of this.blocks.values()) block.bumpAt = 0;
     for (const power of this.powerupsArr) {
-      power.taken = true;
+      power.taken = !power.floating;
       power.revealAt = 0;
     }
     for (const spring of this.springs.values()) spring.pressedAt = 0;
@@ -389,6 +391,7 @@ export class Game {
     player.peerAnim = 'idle';
     player.blockCooldowns.clear();
     player.power = null;
+    player.hasGrab = false;
     player.airJumps = 0;
     player.carryingId = null;
     player.heldBy = null;
@@ -430,6 +433,7 @@ export class Game {
     player.stunMs = 0;
     player.carryingId = null;
     player.heldBy = null;
+    player.hasGrab = false;
     if (player.id === this.youId) this.input.clear();
     this.burst(player.deathX, player.deathY + 20, '#ff8b95', 16, 210);
     this.popup(player.deathX, player.deathY - 8, cause === 'hazard' ? 'hazard KO!' : 'down!', '#ff9d9d');
@@ -490,7 +494,7 @@ export class Game {
     }
     for (const block of this.blocks.values()) block.bumpAt = 0;
     for (const power of this.powerupsArr) {
-      power.taken = true;
+      power.taken = !power.floating;
       power.revealAt = 0;
     }
     for (const spring of this.springs.values()) spring.pressedAt = 0;
@@ -579,7 +583,14 @@ export class Game {
       if (power) power.taken = true;
       const by = this.players.get(msg.by);
       if (by) {
-        this.grantPower(by, msg.type, msg.durationMs);
+        if (msg.type === 'grab') {
+          by.hasGrab = true;
+          const meta = POWER_TYPES.grab;
+          this.burst(by.x + by.w / 2, by.y - 6, meta.color, 10, 150);
+          this.popup(by.x + by.w / 2, by.y - 18, 'grab glove!', meta.color);
+        } else {
+          this.grantPower(by, msg.type, msg.durationMs);
+        }
         if (by.id === this.youId) this.callbacks.onSound?.('power');
       }
     }
@@ -612,8 +623,9 @@ export class Game {
       for (const id of ids) {
         const power = this.powerups.get(id);
         if (!power) continue;
-        power.taken = true;
+        power.taken = !power.floating;
         power.revealAt = 0;
+        if (power.floating) this.burst(power.x, power.y, power.color || '#ffd75e', 8, 120);
       }
       return;
     }
@@ -624,6 +636,11 @@ export class Game {
       coin.hidden = false;
       this.burst(coin.x, coin.y, '#ffe27a', 5, 90);
     }
+  }
+
+  applyGrabLost(id) {
+    const player = this.players.get(id);
+    if (player) player.hasGrab = false;
   }
 
   applyGrab(msg) {
@@ -736,18 +753,30 @@ export class Game {
       powers: (() => {
         if (this.mode !== 'playing' && this.mode !== 'countdown') return [];
         const local = this.localPlayer();
-        const active = local ? this.activePower(local) : null;
-        if (!active) return [];
-        const meta = POWER_TYPES[active.type];
-        return [
-          {
+        if (!local) return [];
+        const list = [];
+        const active = this.activePower(local);
+        if (active) {
+          const meta = POWER_TYPES[active.type];
+          list.push({
             type: active.type,
             label: meta?.label || 'Power',
             color: meta?.color || '#ffd75e',
             remaining: Math.max(0, active.until - performance.now()),
             duration: active.durationMs || meta?.durationMs || 0,
-          },
-        ];
+          });
+        }
+        if (local.hasGrab) {
+          const meta = POWER_TYPES.grab;
+          list.push({
+            type: 'grab',
+            label: meta.label,
+            color: meta.color,
+            remaining: 0,
+            duration: 0,
+          });
+        }
+        return list;
       })(),
     });
   }
@@ -897,7 +926,8 @@ export class Game {
     const sprinting = power?.type === 'sprint';
 
     const grabPressed = this.input.takeGrab();
-    if (grabPressed && !stunned) this.callbacks.onGrab?.();
+    const canGrab = !this.level.grabPower || player.hasGrab;
+    if (grabPressed && !stunned && canGrab) this.callbacks.onGrab?.();
 
     if (!stunned) {
       if (this.input.takeJump()) player.jumpBuffer = JUMP_BUFFER;
@@ -1170,6 +1200,7 @@ export class Game {
     const cy = player.y + player.h / 2;
     for (const power of this.powerupsArr) {
       if (power.taken) continue;
+      if (power.type === 'grab' && player.hasGrab) continue;
       if (Math.abs(power.x - cx) < player.w / 2 + 18 && Math.abs(power.y - cy) < player.h / 2 + 18) {
         power.taken = true;
         this.burst(power.x, power.y, power.color || '#ffd75e', 10, 150);

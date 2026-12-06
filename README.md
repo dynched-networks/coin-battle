@@ -167,12 +167,15 @@ the cavern.
 - **Falling off** does not end the round or cost coins. You drop back onto the
   cart after 1.5 seconds, which keeps the duel moving but gives your rival a free
   run at the next arc.
-- **Throw your rival over the side.** Grab them on the cart (they spawn at
-  opposite ends, so step together) and throw in the direction you are facing. The
-  same five-second carry timeout applies.
-- **No blocks, grumps, springs or power-ups** on this course — the ride, the
-  flyers and the throws are the whole fight. Turn both hazard switches off for a
-  pure coin-and-throw lap.
+- **Grab Gloves are the throw power-up.** Two gloves float above clear stretches
+  of the rail. Ride through one to claim it, then grab your rival (they spawn at
+  opposite ends, so step together) and throw in the direction you are facing. A
+  rider who already holds a glove leaves the next one for their rival. The same
+  five-second carry timeout applies, and a wipeout loses the glove until you
+  collect another.
+- **No blocks, grumps, springs or timed power-ups** on this course — the ride,
+  the flyers and the Grab Glove throws are the whole fight. Turn both hazard
+  switches off for a pure coin-and-throw lap.
 - **Default goal:** first to 100 coins.
 
 ## How it works
